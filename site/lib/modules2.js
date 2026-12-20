@@ -451,6 +451,17 @@ registerModule("redeemCode", "兑换码", async ({ session, log, signal, opts, c
     else if (r && !r.ok) log(`[redeemCode] 上游同步失败（不影响用本地码表）：${String(r.message).slice(0, 60)}`);
   } catch { /* 同步失败不影响用已有码表 */ }
 
+  // 世界频道只读扫描：抓直播兑换码入库（节流，推送实时解析），本轮即可兑换
+  try {
+    const WC = require("./worldchat");
+    WC.attachPushListener(session, log);
+    const scan = await WC.scanWorldChat(session, log);
+    if (scan) log(`[worldChat] 扫描 ${scan.rooms} 个世界频道房，消息 ${scan.messages} 条，新码 ${scan.added.length} 个`);
+  } catch (e) {
+    if (isCriticalSessionError(e)) throw e;
+    log(`[worldChat] 扫描失败（不影响兑换）：${String(e.message || e).slice(0, 80)}`);
+  }
+
   const accId = Number(account?.id ?? 0);
   const maxFail = Number(cfg?.redeem_code?.max_fail ?? RC.DEFAULT_MAX_FAIL) || RC.DEFAULT_MAX_FAIL;
   const pending = accId ? RC.unusedCodesForAccount(accId, maxFail) : [];
