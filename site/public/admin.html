@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>花园挂机 · 管理后台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E%F0%9F%8C%B7%3C/text%3E%3C/svg%3E" />
+<style>
+  /* 主题：奶油浅色（与主控制台一致，对齐目标站配色） */
+  :root{
+    --bg:#fffaf0;--bg2:#fffdf7;--bg3:#fff5df;--line:#f0dfbf;
+    --fg:#5e4a2d;--fg2:#6b4f2e;--fg3:#8c7a60;
+    --ok:#3a9d57;--err:#c9524a;--acc:#e0a64b;
+    color:#5e4a2d;
+    font-family:"Trebuchet MS","PingFang SC","Microsoft YaHei",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{background:#fffaf0}
+  body{margin:0;min-height:100vh;color:var(--fg);font:14px/1.55 "Trebuchet MS","PingFang SC","Microsoft YaHei",sans-serif;
+    background:radial-gradient(circle at top,#fff5d2e6,transparent 40%),linear-gradient(#fffaf0 0%,#f4f7ed 42%,#eef5e7 100%);
+    background-attachment:fixed}
+  header{display:flex;gap:14px;align-items:center;padding:12px 20px;background:#fffdf7cc;backdrop-filter:blur(8px);border-bottom:1px solid #f0dfbf}
+  h1{font-size:15px;margin:0;color:#4b3720}
+  main{max-width:1100px;margin:0 auto;padding:20px}
+  .card{background:#fffdf7;border:1px solid #f0dfbf;border-radius:16px;margin-bottom:16px;overflow:hidden;box-shadow:0 2px 10px rgba(150,110,50,.06)}
+  .card h2{font-size:13px;margin:0;padding:11px 16px;background:#fff5df;border-bottom:1px solid #f0dfbf;color:#6b4f2e;font-weight:500}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;padding:16px}
+  .kpi{background:#fffdf7;border:1px solid #f0dfbf;border-radius:12px;padding:12px 14px}
+  .kpi b{display:block;font-size:20px;color:#4b3720}.kpi span{font-size:11px;color:var(--fg3)}
+  .tablewrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:13px;min-width:520px}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid #f2e6d0}
+  th{font-size:11px;color:var(--fg3);font-weight:500}
+  label{display:grid;gap:6px;font-size:12px;color:var(--fg2)}
+  input{background:#fffaf0;border:1px solid #f0dfbf;color:#4b3720;border-radius:8px;padding:9px 11px;font-size:13px;font-family:inherit;width:100%}
+  input:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px #e0a64b33}
+  button{background:#fffaf0;color:#5e4a2d;border:1px solid #f0dfbf;border-radius:8px;padding:8px 14px;font-size:13px;cursor:pointer;font-family:inherit;white-space:nowrap;transition:.15s}
+  button:hover:not(:disabled){border-color:#e0cba0;background:#fff5df}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.pri{background:#e0a64b;border-color:#cf9940;color:#4b3720;font-weight:600}
+  button.pri:hover:not(:disabled){background:#d59b3d;border-color:#c08c33}
+  button.dan{background:#fbe9e7;border-color:#e8b7b3;color:#b8433a}
+  .muted{color:var(--fg3);font-size:12px}
+  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--fg3);margin-right:5px}
+  .dot.running{background:var(--ok)}.dot.failed{background:var(--err)}.dot.queued{background:#c98a1e}
+  #login{max-width:360px;margin:12vh auto;padding:0 20px}
+  .msg{font-size:12px;color:var(--err);min-height:18px}
+  .msg.ok{color:var(--ok)}
+  .hide{display:none!important}
+  .switch{display:inline-flex;align-items:center;gap:8px;font-size:13px;padding:7px 10px;background:#fff5df;border:1px solid #f0dfbf;border-radius:8px;cursor:pointer;user-select:none}
+  .switch input{display:none}
+  .switch .knob{width:34px;height:19px;border-radius:20px;background:#e6d3b3;border:1px solid #d9c29a;position:relative;transition:.15s;flex:none}
+  .switch .knob::after{content:"";position:absolute;width:15px;height:15px;border-radius:50%;background:#fff;top:1px;left:1px;transition:.15s;box-shadow:0 1px 2px rgba(120,90,40,.3)}
+  .switch input:checked + .knob{background:#e0a64b;border-color:#cf9940}
+  .switch input:checked + .knob::after{left:16px;background:#fff}
+  .swgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+  #toast{position:fixed;top:18px;left:50%;transform:translateX(-50%);z-index:50;display:flex;flex-direction:column;gap:8px;align-items:center}
+  #toast div{background:#fffdf7;border:1px solid #f0dfbf;border-radius:8px;padding:9px 16px;font-size:13px;box-shadow:0 6px 24px rgba(140,100,45,.18)}
+  #toast div.err{border-color:#e8b7b3;color:#b8433a}
+  #toast div.ok{border-color:#cf9940;color:#4b3720}
+</style>
+</head>
+<body>
+<header>
+  <h1>🛠 花园挂机 · 管理后台</h1>
+  <span class="muted" id="who"></span>
+  <span style="flex:1"></span>
+  <button id="logout" class="hide">退出</button>
+</header>
+
+<main>
+  <div id="login" class="card">
+    <h2>管理员登录</h2>
+    <div style="padding:16px;display:grid;gap:12px">
+      <input id="u" placeholder="用户名" style="width:100%;padding:9px 11px" />
+      <input id="p" type="password" placeholder="密码" style="width:100%;padding:9px 11px" />
+      <button class="pri" id="do-login">登录</button>
+      <div class="msg" id="msg"></div>
+    </div>
+  </div>
+
+  <div id="app" class="hide">
+    <div class="card"><h2>概览</h2><div class="grid" id="kpis"></div></div>
+
+    <div class="card">
+      <h2>用户</h2>
+      <div class="tablewrap">
+        <table id="users"><thead><tr><th>ID</th><th>用户名</th><th>角色</th><th>余额</th><th>账号</th><th>状态</th><th>调整时长</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>全部账号
+        <span style="float:right;display:flex;gap:8px">
+          <button id="start-all" style="padding:6px 14px">全部启动</button>
+          <button id="stop-all" style="padding:6px 14px">全部停止</button>
+        </span>
+      </h2>
+      <div class="tablewrap">
+        <table id="accounts"><thead><tr><th>ID</th><th>用户</th><th>账号</th><th>状态</th><th>配置</th><th>票据</th><th>错误</th><th>操作</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>运行记录</h2>
+      <div class="tablewrap">
+        <table id="runs"><thead><tr><th>#</th><th>用户</th><th>账号</th><th>状态</th><th>分钟</th><th>错误</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>全局设置</h2>
+      <div style="padding:16px;display:grid;gap:14px">
+        <div class="row" style="display:flex;gap:12px;flex-wrap:wrap">
+          <label style="flex:1;min-width:150px">每用户并发上限<input id="s-conc" style="width:100%;padding:8px 10px" /></label>
+          <label style="flex:1;min-width:150px">注册赠送分钟<input id="s-signup" style="width:100%;padding:8px 10px" /></label>
+          <label style="flex:2;min-width:240px">抓包目录 watch_dir<input id="s-watch" style="width:100%;padding:8px 10px" placeholder="mitm 落盘目录，用于 token 热更新" /></label>
+        </div>
+        <div>
+          <div class="muted" style="margin-bottom:8px">默认挂机模块（新账号/跟随全局的账号生效）</div>
+          <div class="swgrid" id="s-mods"></div>
+        </div>
+        <div><button class="pri" id="save-set">保存设置</button> <span class="msg ok" id="set-msg"></span></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div id="toast"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => Array.from(document.querySelectorAll(s));
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function toast(msg, kind = "") {
+  const t = $("#toast");
+  const d = document.createElement("div");
+  if (kind) d.className = kind;
+  d.textContent = msg;
+  t.appendChild(d);
+  setTimeout(() => d.remove(), 2600);
+}
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.message || `HTTP ${r.status}`);
+  return j;
+}
+
+$("#do-login").onclick = async () => {
+  $("#msg").textContent = "";
+  try {
+    await api("/api/login", { method: "POST", body: { username: $("#u").value.trim(), password: $("#p").value } });
+    boot();
+  } catch (e) { $("#msg").textContent = e.message; }
+};
+$("#logout").onclick = async () => { await api("/api/logout", { method: "POST" }); location.reload(); };
+
+async function boot() {
+  let me;
+  try { me = await api("/api/me"); } catch { $("#login").classList.remove("hide"); $("#app").classList.add("hide"); return; }
+  if (me.user.role !== "admin") { $("#msg").textContent = "当前账号不是管理员"; return; }
+  $("#login").classList.add("hide"); $("#app").classList.remove("hide"); $("#logout").classList.remove("hide");
+  $("#who").textContent = me.user.username;
+  await load();
+}
+
+async function load() {
+  const [ov, us, ac, rs] = await Promise.all([
+    api("/api/admin/overview"), api("/api/admin/users"), api("/api/admin/accounts"), api("/api/admin/runs"),
+  ]);
+  const s = ov.stats;
+  $("#kpis").innerHTML = [
+    ["用户", s.users], ["账号", s.accounts], ["运行中", s.running], ["失败", s.failed], ["总余额", s.minutes + " 分钟"],
+  ].map(([k, v]) => `<div class="kpi"><b>${v}</b><span>${k}</span></div>`).join("");
+
+  $("#users tbody").innerHTML = us.users.map((u) => `
+    <tr>
+      <td>${u.id}</td><td>${esc(u.username)}</td><td>${esc(u.role)}</td>
+      <td>${u.minutes}</td><td>${u.accounts}</td>
+      <td>${u.isActive ? "正常" : "<span style='color:var(--err)'>禁用</span>"}</td>
+      <td>
+        <input id="m-${u.id}" placeholder="±分钟" style="width:80px;padding:5px 8px" />
+        <button class="pri" data-addmin="${u.id}">调整</button>
+        <button data-toggle="${u.id}" data-active="${u.isActive ? 1 : 0}">${u.isActive ? "禁用" : "启用"}</button>
+      </td>
+    </tr>`).join("");
+
+  $("#accounts tbody").innerHTML = ac.accounts.length ? ac.accounts.map((a) => `
+    <tr><td>${a.id}</td><td>${a.userId}</td><td>${esc(a.gameUser)}</td>
+    <td><span class="dot ${esc(a.status)}"></span>${esc(a.status)}</td>
+    <td>${a.moduleIds ? "自定义" : "全局"}</td>
+    <td>${a.hasBundle ? '<span style="color:var(--ok)">有</span>' : "无"}</td>
+    <td class="muted">${esc((a.lastError || "").slice(0, 50))}</td>
+    <td><button data-start="${a.id}" style="padding:4px 10px">启动</button>
+        <button data-stop="${a.id}" style="padding:4px 10px">停止</button></td></tr>`).join("")
+    : `<tr><td colspan="8" class="muted">无</td></tr>`;
+
+  $("#runs tbody").innerHTML = rs.runs.length ? rs.runs.map((r) => `
+    <tr><td>${r.id}</td><td>${r.userId}</td><td>${r.accountId}</td>
+    <td><span class="dot ${esc(r.status)}"></span>${esc(r.status)}</td><td>${r.minutes}</td>
+    <td class="muted">${esc((r.error || "").slice(0, 70))}</td></tr>`).join("")
+    : `<tr><td colspan="6" class="muted">无</td></tr>`;
+
+  // 设置
+  $("#s-conc").value = ov.settings.max_running_per_user;
+  $("#s-signup").value = ov.settings.signup_minutes;
+  $("#s-watch").value = ov.settings.watch_dir || "";
+  let defaultMods = [];
+  try { defaultMods = JSON.parse(ov.settings.default_modules); } catch { defaultMods = String(ov.settings.default_modules || "").split(",").filter(Boolean); }
+  $("#s-mods").innerHTML = (ov.modules || []).map((m) => `
+    <label class="switch" style="flex:none"><input type="checkbox" data-mod="${m.id}" ${defaultMods.includes(m.id) ? "checked" : ""} /> <span class="knob"></span> ${esc(m.name)}</label>`).join("");
+  $("#s-mods")._list = (ov.modules || []).map((m) => m.id);
+}
+
+document.addEventListener("click", async (ev) => {
+  const t = ev.target.closest("button");
+  if (!t) return;
+  try {
+    if (t.dataset.addmin) {
+      const delta = Number($(`#m-${t.dataset.addmin}`).value);
+      if (!delta) return toast("请输入分钟数，可为负", "err");
+      await api("/api/admin/minutes", { method: "POST", body: { userId: Number(t.dataset.addmin), delta, reason: "admin-panel" } });
+      toast("已调整时长"); load();
+    }
+    if (t.dataset.toggle) {
+      await api("/api/admin/users/active", { method: "POST", body: { userId: Number(t.dataset.toggle), active: t.dataset.active !== "1" } });
+      load();
+    }
+    if (t.dataset.start) {
+      await api(`/api/accounts/${t.dataset.start}/start`, { method: "POST" });
+      toast("已启动"); load();
+    }
+    if (t.dataset.stop) {
+      // 账号 → 最近一条进行中的 run
+      const rs = await api("/api/admin/runs");
+      const run = rs.runs.find((r) => r.accountId === Number(t.dataset.stop) && (r.status === "running" || r.status === "queued"));
+      if (!run) return toast("该账号没有进行中的任务", "err");
+      await api(`/api/runs/${run.id}/stop`, { method: "POST" });
+      toast("已停止"); load();
+    }
+  } catch (e) { toast(e.message, "err"); }
+});
+
+$("#start-all").onclick = async () => {
+  try {
+    const r = await api("/api/admin/accounts/start-all", { method: "POST" });
+    const extra = [r.skipped?.length ? `跳过 ${r.skipped.length}` : "", r.failed?.length ? `失败 ${r.failed.length}` : ""].filter(Boolean).join(" / ");
+    toast(`已入队 ${r.started} 个${extra ? "（" + extra + "）" : ""}`);
+    load();
+  } catch (e) { toast(e.message, "err"); }
+};
+
+$("#stop-all").onclick = async () => {
+  try {
+    const r = await api("/api/admin/accounts/stop-all", { method: "POST" });
+    toast(`已停止 ${r.stopped} 个`);
+    load();
+  } catch (e) { toast(e.message, "err"); }
+};
+
+$("#save-set").onclick = async () => {
+  try {
+    const mods = $$("#s-mods input[data-mod]").filter((x) => x.checked).map((x) => x.dataset.mod);
+    const body = {
+      max_running_per_user: $("#s-conc").value,
+      signup_minutes: $("#s-signup").value,
+      watch_dir: $("#s-watch").value.trim(),
+      default_modules: mods,
+    };
+    await api("/api/admin/settings", { method: "POST", body });
+    $("#set-msg").textContent = "已保存";
+    setTimeout(() => ($("#set-msg").textContent = ""), 2000);
+    toast("设置已保存");
+  } catch (e) { toast(e.message, "err"); }
+};
+
+boot();
+</script>
+</body>
+</html>

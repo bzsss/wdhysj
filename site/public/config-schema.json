@@ -1,0 +1,2938 @@
+{
+ "categories": [
+  {
+   "key": "basic",
+   "label": "基础配置"
+  },
+  {
+   "key": "planting",
+   "label": "种植"
+  },
+  {
+   "key": "orders",
+   "label": "订单"
+  },
+  {
+   "key": "guild",
+   "label": "公会"
+  },
+  {
+   "key": "activity",
+   "label": "活动"
+  }
+ ],
+ "cards": [
+  {
+   "id": "mod-monitor-reputation",
+   "title": "礼仪分监控",
+   "desc": "运行过程中持续检查礼仪分状态。",
+   "category": "basic",
+   "moduleKey": null,
+   "fields": [
+    {
+     "path": "reputation_threshold",
+     "label": "礼仪分阈值",
+     "tooltip": "礼仪分低于此值时触发告警",
+     "options": []
+    }
+   ],
+   "switchPath": "monitor_reputation"
+  },
+  {
+   "id": "mod-reconnect",
+   "title": "自动重连",
+   "desc": "按断开原因设置等待时间和重连次数，自动重新登录运行。",
+   "category": "basic",
+   "moduleKey": null,
+   "fields": [
+    {
+     "path": "reconnect.delay_minutes",
+     "label": "默认等待时间（分钟）",
+     "tooltip": "未单独设置分类时的兜底等待时间；重连等待期间正常计费",
+     "options": []
+    },
+    {
+     "path": "reconnect.max_retries",
+     "label": "默认最多重连次数",
+     "tooltip": "未单独设置分类时的兜底次数，0 表示不限",
+     "options": []
+    },
+    {
+     "path": "reconnect.types.kicked.enabled",
+     "label": "账号被挤下线 · 启用",
+     "tooltip": "其他设备登录后，等待指定时间恢复挂机。",
+     "options": []
+    },
+    {
+     "path": "reconnect.types.kicked.delay_minutes",
+     "label": "账号被挤下线 · 等待时间（分钟）",
+     "tooltip": "该原因触发后的等待分钟数",
+     "options": []
+    },
+    {
+     "path": "reconnect.types.kicked.max_retries",
+     "label": "账号被挤下线 · 最多重连",
+     "tooltip": "该原因最多重试几次",
+     "options": []
+    },
+    {
+     "path": "reconnect.types.network.enabled",
+     "label": "网络中断 / 连接失败 · 启用",
+     "tooltip": "游戏连接断开或被重置、服务器拒绝连接、DNS 或 SSL 连接失败时重新尝试。",
+     "options": []
+    },
+    {
+     "path": "reconnect.types.network.delay_minutes",
+     "label": "网络中断 / 连接失败 · 等待时间（分钟）",
+     "tooltip": "该原因触发后的等待分钟数",
+     "options": []
+    },
+    {
+     "path": "reconnect.types.network.max_retries",
+     "label": "网络中断 / 连接失败 · 最多重连",
+     "tooltip": "该原因最多重试几次",
+     "options": []
+    },
+    {
+     "path": "reconnect.types.session_not_ready.enabled",
+     "label": "会话未就绪（97777） · 启用",
+     "tooltip": "快速恢复失败后，按此设置重新登录。",
+     "options": []
+    },
+    {
+     "path": "reconnect.types.session_not_ready.delay_minutes",
+     "label": "会话未就绪（97777） · 等待时间（分钟）",
+     "tooltip": "该原因触发后的等待分钟数",
+     "options": []
+    },
+    {
+     "path": "reconnect.types.session_not_ready.max_retries",
+     "label": "会话未就绪（97777） · 最多重连",
+     "tooltip": "该原因最多重试几次",
+     "options": []
+    },
+    {
+     "path": "reconnect.types.account_restricted.enabled",
+     "label": "角色数据异常（5000 / 97778） · 启用",
+     "tooltip": "服务器提供恢复时间时，至少等到允许恢复后再重连。",
+     "options": []
+    },
+    {
+     "path": "reconnect.types.account_restricted.delay_minutes",
+     "label": "角色数据异常（5000 / 97778） · 等待时间（分钟）",
+     "tooltip": "该原因触发后的等待分钟数",
+     "options": []
+    },
+    {
+     "path": "reconnect.types.account_restricted.max_retries",
+     "label": "角色数据异常（5000 / 97778） · 最多重连",
+     "tooltip": "该原因最多重试几次",
+     "options": []
+    },
+    {
+     "path": "reconnect.types.unknown.enabled",
+     "label": "未知错误 · 启用",
+     "tooltip": "无法归类的运行错误，默认关闭并结束任务；开启后按此设置重新登录。",
+     "options": []
+    },
+    {
+     "path": "reconnect.types.unknown.delay_minutes",
+     "label": "未知错误 · 等待时间（分钟）",
+     "tooltip": "该原因触发后的等待分钟数",
+     "options": []
+    },
+    {
+     "path": "reconnect.types.unknown.max_retries",
+     "label": "未知错误 · 最多重连",
+     "tooltip": "该原因最多重试几次",
+     "options": []
+    }
+   ],
+   "switchPath": "reconnect.enabled"
+  },
+  {
+   "id": "mod-loop",
+   "title": "挂机大循环间隔",
+   "desc": "每轮跑完所有模块后休眠的时长，以及请求节奏。服务端对高频 op 会限流（97777），间隔太短会把账号打进静默期。",
+   "category": "basic",
+   "moduleKey": null,
+   "fields": [
+    {
+     "path": "_engine.loopIntervalMinutes",
+     "label": "轮询间隔（分钟）",
+     "tooltip": "每轮跑完所有模块后等待的分钟数。默认 3 分钟；97777 频繁时加大到 5-10 分钟，减少单账号请求密度。",
+     "options": []
+    },
+    {
+     "path": "_engine.delayMs",
+     "label": "子步骤间隔（毫秒）",
+     "tooltip": "同一模块内连续 op 的最小间隔，反外挂参数，默认 1500，别调太小。",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-daily-task",
+   "title": "每日任务",
+   "desc": "自动领取每日任务奖励和活跃度宝箱。",
+   "category": "basic",
+   "moduleKey": "daily_task",
+   "fields": [
+    {
+     "path": "daily_task.task_priority",
+     "label": "任务执行顺序",
+     "tooltip": "所有执行器默认关闭；手动开启需要主动完成的任务，拖拽可调整执行顺序（上方优先）",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-weekly-task",
+   "title": "每周任务",
+   "desc": "自动领取每周任务奖励。",
+   "category": "basic",
+   "moduleKey": "weekly_task",
+   "fields": []
+  },
+  {
+   "id": "mod-road-grow",
+   "title": "成长之路",
+   "desc": "自动领取成长之路任务奖励和积分宝箱。",
+   "category": "basic",
+   "moduleKey": "road_grow",
+   "fields": [
+    {
+     "path": "road_grow.claim_vip_rewards",
+     "label": "领取VIP体验卡奖励",
+     "tooltip": "开启后自动领取成长之路中包含VIP特权卡的积分宝箱",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-main-task",
+   "title": "主线任务",
+   "desc": "完成主线任务并领取奖励",
+   "category": "basic",
+   "moduleKey": "main_task",
+   "fields": [
+    {
+     "path": "main_task.task_priority",
+     "label": "任务执行器",
+     "tooltip": "每个开关只控制对应的主线任务执行器；关闭后遇到该任务时只显示进度",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-story-main",
+   "title": "主线剧情",
+   "desc": "星星足够时自动解锁主线剧情章节。",
+   "category": "basic",
+   "moduleKey": "story_main",
+   "fields": [
+    {
+     "path": "story_main_config.max_unlocks_per_day",
+     "label": "每天最多解锁次数",
+     "tooltip": "每天最多解锁主线剧情的次数，0表示不限制",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-flower-bounty",
+   "title": "花坊悬赏",
+   "desc": "自动完成花坊悬赏任务。",
+   "category": "basic",
+   "moduleKey": "flower_bounty",
+   "fields": []
+  },
+  {
+   "id": "mod-mail",
+   "title": "邮件配置",
+   "desc": "自动同步邮件并领取可领取附件。",
+   "category": "basic",
+   "moduleKey": "mail",
+   "fields": []
+  },
+  {
+   "id": "mod-video-double",
+   "title": "双倍金币",
+   "desc": "自动续领视频双倍金币福利。",
+   "category": "basic",
+   "moduleKey": "video_double",
+   "fields": []
+  },
+  {
+   "id": "mod-benefit-box",
+   "title": "福利宝箱",
+   "desc": "自动领取福利宝箱奖励。",
+   "category": "basic",
+   "moduleKey": "benefit_box",
+   "fields": []
+  },
+  {
+   "id": "mod-share-reward",
+   "title": "分享奖励",
+   "desc": "自动领取分享奖励。",
+   "category": "basic",
+   "moduleKey": "share_reward",
+   "fields": []
+  },
+  {
+   "id": "mod-first-craft",
+   "title": "花艺首做",
+   "desc": "自动制作所有未首次制作过的花艺并领取首次分享奖励。",
+   "category": "basic",
+   "moduleKey": "first_craft_share",
+   "fields": []
+  },
+  {
+   "id": "mod-anti-fraud",
+   "title": "防骗宝箱",
+   "desc": "自动完成反诈问答。",
+   "category": "basic",
+   "moduleKey": "anti_fraud_qa",
+   "fields": []
+  },
+  {
+   "id": "mod-daily-sign",
+   "title": "自动签到",
+   "desc": "自动完成每日签到(每日祈愿)。",
+   "category": "basic",
+   "moduleKey": "daily_sign",
+   "fields": []
+  },
+  {
+   "id": "mod-material-refining",
+   "title": "材料炼化",
+   "desc": "按材料分别保留库存，将多余材料炼化为花之精粹。",
+   "category": "basic",
+   "moduleKey": "material_refining",
+   "fields": [
+    {
+     "path": "material_refining.item_rules",
+     "label": "材料炼化顺序",
+     "tooltip": "角色31级开放。开启需要炼化的材料并拖动排序，按从上到下的顺序炼化超出保留库存（至少80个）的材料，完成后自动领取精粹。",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-bag-use",
+   "title": "背包材料",
+   "desc": "自动使用背包中的随机药剂、随机肥料、随机土壤、随机培育材料、随机能量瓶和培育材料宝箱。",
+   "category": "basic",
+   "moduleKey": "bag_use",
+   "fields": [
+    {
+     "path": "bag_use.item_rules",
+     "label": "使用配置",
+     "tooltip": "开启需要使用的物品并拖动排序，按从上到下的顺序使用超出保留库存的部分，开出的材料自动进入背包。",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-redeem-code",
+   "title": "兑换码",
+   "desc": "自动兑换兑换码(每天自动更新)。",
+   "category": "basic",
+   "moduleKey": "redeem_code",
+   "fields": []
+  },
+  {
+   "id": "mod-random-event",
+   "title": "随机事件",
+   "desc": "自动完成随机事件。",
+   "category": "basic",
+   "moduleKey": "random_event",
+   "fields": []
+  },
+  {
+   "id": "mod-water-bucket",
+   "title": "水桶补给",
+   "desc": "自动领取水车水桶奖励。",
+   "category": "basic",
+   "moduleKey": "water_bucket",
+   "fields": [
+    {
+     "path": "water_drops.water_bucket_mode",
+     "label": "领取模式",
+     "tooltip": "普通：每次领取后间隔30秒再领取下一次；快速：连续领取直到当日上限；缺水时：水量低于阈值时才领取，领够即停",
+     "options": []
+    },
+    {
+     "path": "water_drops.water_bucket_threshold",
+     "label": "水滴阈值",
+     "tooltip": "水量低于此值时触发领取，领完后检查水量仍不足则继续领取",
+     "options": []
+    },
+    {
+     "path": "water_drops.water_bucket_fallback_time",
+     "label": "兜底领取时间",
+     "tooltip": "到达设定时间后自动快速领完当天剩余水桶；清空时间表示关闭兜底领取",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-free-water",
+   "title": "限时水滴",
+   "desc": "自动领取每天两次限时免费水滴。",
+   "category": "basic",
+   "moduleKey": "free_water",
+   "fields": [
+    {
+     "path": "water_drops.free_water_threshold",
+     "label": "水滴阈值",
+     "tooltip": "水滴低于此值时才领取限时水滴，0表示不限制",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-elf-secret",
+   "title": "花灵密令",
+   "desc": "自动完成花灵密令等级奖励和任务奖励。",
+   "category": "basic",
+   "moduleKey": "elf_secret",
+   "fields": []
+  },
+  {
+   "id": "mod-flower-secret",
+   "title": "花之密令",
+   "desc": "自动完成花之密令等级奖励和任务奖励。",
+   "category": "basic",
+   "moduleKey": "flower_secret",
+   "fields": []
+  },
+  {
+   "id": "mod-pearl",
+   "title": "珍珠配置",
+   "desc": "自动雇佣、收取珍珠、开宝箱。",
+   "category": "basic",
+   "moduleKey": "pearl",
+   "fields": [
+    {
+     "path": "pearl.enable_free_pearl",
+     "label": "免费珍珠",
+     "tooltip": "每天观看2次视频广告领取免费珍珠",
+     "options": []
+    },
+    {
+     "path": "pearl.enable_hire",
+     "label": "雇佣劳工",
+     "tooltip": "使用雇佣书自动雇佣劳工",
+     "options": []
+    },
+    {
+     "path": "pearl.hire_source",
+     "label": "雇佣来源",
+     "tooltip": "雇佣劳工的来源及优先级，拖动排序",
+     "options": [
+      {
+       "label": "好友",
+       "value": "friend"
+      },
+      {
+       "label": "世界推荐",
+       "value": "recommend"
+      },
+      {
+       "label": "冤家",
+       "value": "enemy"
+      }
+     ]
+    },
+    {
+     "path": "pearl.hire_level_min",
+     "label": "雇佣等级范围",
+     "tooltip": "只雇佣此等级范围内的劳工，0表示不限制",
+     "options": []
+    },
+    {
+     "path": "pearl.hire_ticket_limit",
+     "label": "雇佣券上限",
+     "tooltip": "每日使用雇佣券的上限数量，0表示不限制",
+     "options": []
+    },
+    {
+     "path": "pearl.hire_reserve_count",
+     "label": "保留雇佣书",
+     "tooltip": "雇佣劳工时保留至少N张雇佣书不消耗，0表示不保留",
+     "options": []
+    },
+    {
+     "path": "pearl.enable_auto_draw",
+     "label": "自动开珍珠",
+     "tooltip": "自动打开采集到的珍珠",
+     "options": []
+    },
+    {
+     "path": "pearl.enable_protect",
+     "label": "防身符",
+     "tooltip": "开启防身符保护珍珠",
+     "options": []
+    },
+    {
+     "path": "pearl.enable_auto_buy_ticket",
+     "label": "买雇佣书",
+     "tooltip": "雇佣券不足时自动用元宝购买雇佣书",
+     "options": []
+    },
+    {
+     "path": "pearl.hire_book_tier",
+     "label": "雇佣书档位",
+     "tooltip": "选择购买的雇佣书档位，越贵单价越低。购买失败时自动降级买更便宜的档位；VIP专享需开通月卡；档位价格需在元宝上限内（大包80元宝、VIP专享160元宝）",
+     "options": []
+    },
+    {
+     "path": "pearl.buy_ticket_yuanbao_limit",
+     "label": "元宝上限",
+     "tooltip": "购买雇佣书最多花费的元宝数量",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-shop-giftbag",
+   "title": "礼包与材料商店",
+   "desc": "自动领取礼包并购买材料商店道具。",
+   "category": "basic",
+   "moduleKey": "shop_giftbag",
+   "fields": [
+    {
+     "path": "shop_buy.video_gift",
+     "label": "视频礼包",
+     "tooltip": "自动领取视频礼包",
+     "options": []
+    },
+    {
+     "path": "shop_buy.free_refresh",
+     "label": "免费刷新",
+     "tooltip": "材料商店买完后自动使用免费刷新次数。",
+     "options": []
+    },
+    {
+     "path": "shop_buy.refresh_wait_minutes",
+     "label": "刷新等待阈值",
+     "tooltip": "距离下次自然刷新小于此时间时，等待自然刷新而非使用免费次数。单位：分钟，0表示不等待，最大150分钟",
+     "options": []
+    },
+    {
+     "path": "shop_buy.gold_limit",
+     "label": "金币下限",
+     "tooltip": "购买材料商店时保留的金币，低于设定值则不购买。0表示不限制",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-vip-shop",
+   "title": "VIP商店购买",
+   "desc": "每日使用花坊币购买水滴和加速卡，仅对有效VIP账号生效。",
+   "category": "basic",
+   "moduleKey": "vip_shop",
+   "fields": [
+    {
+     "path": "vip_shop.water_daily_purchase_limit",
+     "label": "水滴每日次数",
+     "tooltip": "0表示不购买；每次获得水滴×50，消耗花坊币×120，每日最多购买6次",
+     "options": []
+    },
+    {
+     "path": "vip_shop.speed_card_daily_purchase_limit",
+     "label": "加速卡每日次数",
+     "tooltip": "0表示不购买；每次获得加速卡×50，消耗花坊币×200，每日最多购买6次",
+     "options": []
+    },
+    {
+     "path": "vip_shop.flower_coin_reserve",
+     "label": "花坊币保留量",
+     "tooltip": "每次购买后至少保留的花坊币数量，0表示不保留",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-zoo",
+   "title": "喂猫撸猫",
+   "desc": "自动喂养宠物、撸猫、寻回走失宠物。",
+   "category": "basic",
+   "moduleKey": "zoo",
+   "fields": [
+    {
+     "path": "zoo.auto_handle_event",
+     "label": "自动处理事件",
+     "tooltip": "自动处理猫咪外出事件（闯祸/好事件/过期事件/特殊事件/引导事件/纪念品）",
+     "options": []
+    },
+    {
+     "path": "zoo.auto_recall",
+     "label": "自动召回",
+     "tooltip": "自动寻回走失或离家出走的宠物",
+     "options": []
+    },
+    {
+     "path": "zoo.auto_buy_food",
+     "label": "自动购买猫粮",
+     "tooltip": "背包没有猫粮时自动从商店购买",
+     "options": []
+    },
+    {
+     "path": "zoo.auto_buy_food_on_demand",
+     "label": "按需购买猫粮",
+     "tooltip": "开启后只购买猫盆缺少的数量；关闭则一次性买满每日限购(30个)",
+     "options": []
+    },
+    {
+     "path": "zoo.auto_feed",
+     "label": "自动喂猫",
+     "tooltip": "自动喂食宠物，保持饱腹度",
+     "options": []
+    },
+    {
+     "path": "zoo.auto_stroke",
+     "label": "自动撸猫",
+     "tooltip": "自动撸猫获取奖励",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-friend-accept",
+   "title": "好友通过",
+   "desc": "自动通过好友申请。",
+   "category": "basic",
+   "moduleKey": "friend_accept",
+   "fields": [
+    {
+     "path": "friend_accept.reject_all_on_startup",
+     "label": "启动时拒绝全部申请",
+     "tooltip": "脚本每次启动时，一次性拒绝当时已有的全部好友申请；启动后收到的新申请仍会自动通过",
+     "options": []
+    },
+    {
+     "path": "friend_accept.max_friend_count",
+     "label": "好友数上限",
+     "tooltip": "当前好友数低于此值才通过新申请，0 表示不限制（一直通过直到好友位满）",
+     "options": []
+    },
+    {
+     "path": "friend_accept.auto_delete_minutes",
+     "label": "自动删除",
+     "tooltip": "通过好友申请后，间隔多少分钟自动删除此好友，0 表示不自动删除",
+     "options": []
+    },
+    {
+     "path": "friend_accept.auto_delete_inactive_days",
+     "label": "自动删除未上线好友",
+     "tooltip": "每天模块首次启动时检测一次，自动删除超过指定天数未上线的好友（以好友列表头像下的最后上线时间为准），0 表示关闭。当天失败不重试，次日凌晨重置后可再次执行",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-land",
+   "title": "种花配置",
+   "desc": "自动种植、收获和补地。",
+   "category": "planting",
+   "moduleKey": "land",
+   "fields": [
+    {
+     "path": "land_plant.unlock_land",
+     "label": "解锁土地",
+     "tooltip": "自动解锁新土地",
+     "options": []
+    },
+    {
+     "path": "land_plant.auto_harvest",
+     "label": "自动收获",
+     "tooltip": "花朵成熟后自动收获",
+     "options": []
+    },
+    {
+     "path": "land_plant.harvest_delay_minutes",
+     "label": "延迟收花",
+     "tooltip": "花朵成熟后延迟一段时间再收获，让好友有机会采摘获得友情币。0表示不延迟",
+     "options": []
+    },
+    {
+     "path": "land_plant.auto_plant",
+     "label": "自动种植",
+     "tooltip": "收获后自动种植新花朵",
+     "options": []
+    },
+    {
+     "path": "land_plant.video_speed",
+     "label": "视频加速",
+     "tooltip": "使用视频加速种植",
+     "options": []
+    },
+    {
+     "path": "land_plant.free_speedup_threshold",
+     "label": "视频加速等待时间",
+     "tooltip": "所有土地剩余生长时间超过此值时才触发看广告加速，单位：分钟",
+     "options": []
+    },
+    {
+     "path": "land_plant.use_speed_card",
+     "label": "使用加速卡",
+     "tooltip": "使用加速卡加速种植",
+     "options": []
+    },
+    {
+     "path": "land_plant.speed_card_threshold",
+     "label": "加速卡等待时间",
+     "tooltip": "剩余生长时间超过此值时才使用加速卡，单位：分钟",
+     "options": []
+    },
+    {
+     "path": "land_plant.speed_limit",
+     "label": "加速上限",
+     "tooltip": "加速卡使用上限",
+     "options": []
+    },
+    {
+     "path": "land_plant.keep_water",
+     "label": "保留水滴",
+     "tooltip": "保留水滴数量，0表示不保留",
+     "options": []
+    },
+    {
+     "path": "land_plant.task_priority",
+     "label": "任务优先",
+     "tooltip": "优先种植任务需要的花朵",
+     "options": []
+    },
+    {
+     "path": "land_plant.plant_mode",
+     "label": "种植模式",
+     "tooltip": "选择种植策略",
+     "options": [
+      {
+       "label": "指定品质",
+       "value": "quality"
+      },
+      {
+       "label": "指定花朵",
+       "value": "specific"
+      },
+      {
+       "label": "库存最少优先",
+       "value": "count"
+      },
+      {
+       "label": "补库存",
+       "value": "restock"
+      },
+      {
+       "label": "置顶花朵补库存",
+       "value": "top_restock"
+      }
+     ]
+    },
+    {
+     "path": "land_plant.grouped_plant_enabled",
+     "label": "规整种植",
+     "tooltip": "开启后按分组规整种植，每组种同一种花，任何种植模式生效",
+     "options": []
+    },
+    {
+     "path": "land_plant.plant_group_size",
+     "label": "分组数量",
+     "tooltip": "按此数量分组种植不同花朵，让花园更整齐美观。分组对齐4块一组的分割线。",
+     "options": [
+      {
+       "label": "不分组（全部种同一种花）",
+       "value": "1"
+      },
+      {
+       "label": "每2块地一种花",
+       "value": "2"
+      },
+      {
+       "label": "每4块地一种花（一组）",
+       "value": "4"
+      },
+      {
+       "label": "每8块地一种花（一排）",
+       "value": "8"
+      },
+      {
+       "label": "每16块地一种花（两排）",
+       "value": "16"
+      },
+      {
+       "label": "每32块地一种花（四排）",
+       "value": "32"
+      }
+     ]
+    },
+    {
+     "path": "land_plant.quality_filter",
+     "label": "指定品质",
+     "tooltip": "花卉品种固有品质（凡→仙），请至少选择一个品质",
+     "options": [
+      {
+       "label": "凡",
+       "value": "1"
+      },
+      {
+       "label": "普",
+       "value": "2"
+      },
+      {
+       "label": "珍",
+       "value": "3"
+      },
+      {
+       "label": "华",
+       "value": "4"
+      },
+      {
+       "label": "仙",
+       "value": "5"
+      }
+     ]
+    },
+    {
+     "path": "land_plant.specific_flower_ids",
+     "label": "指定花朵",
+     "tooltip": "种植模式为「指定花朵」时生效，请至少选择一个花朵",
+     "options": []
+    },
+    {
+     "path": "land_plant.restock_count",
+     "label": "补库存数量",
+     "tooltip": "所有花朵都补到这个数量，优先补缺口最大的花",
+     "options": []
+    },
+    {
+     "path": "land_plant.top_restock_count",
+     "label": "置顶补库存数量",
+     "tooltip": "只对游戏内置顶的花朵补库存到该数量，优先补缺口最大的置顶花。请在游戏里先设置置顶花朵",
+     "options": []
+    },
+    {
+     "path": "land_plant.flower_level_min",
+     "label": "花朵等级范围",
+     "tooltip": "按花朵培育等级过滤，只种植此等级范围内的花朵，0表示不限制",
+     "options": []
+    },
+    {
+     "path": "land_plant.plant_blacklist",
+     "label": "种植黑名单",
+     "tooltip": "不种植这些花朵，所有种植模式下生效（任务优先时忽略黑名单）",
+     "options": []
+    },
+    {
+     "path": "land_plant.custom_plant_enabled",
+     "label": "特需定制",
+     "tooltip": "指定前几块地专门种植你需要的花，满足目标库存后自动恢复默认种植",
+     "options": []
+    },
+    {
+     "path": "land_plant.custom_plant_lands",
+     "label": "特需地块",
+     "tooltip": "从前第几块地开始作为特需地（前4块=1-4号，前8块=1-8号...）",
+     "options": [
+      {
+       "label": "前4块地",
+       "value": "4"
+      },
+      {
+       "label": "前8块地",
+       "value": "8"
+      },
+      {
+       "label": "前16块地",
+       "value": "16"
+      },
+      {
+       "label": "前32块地",
+       "value": "32"
+      },
+      {
+       "label": "前64块地（全部）",
+       "value": "64"
+      }
+     ]
+    },
+    {
+     "path": "land_plant.custom_plant_flowers",
+     "label": "特需花朵",
+     "tooltip": "设置需要种植的花朵和目标库存数量，满足后自动停止种植该花",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-cultivate",
+   "title": "培育配置",
+   "desc": "自动执行培育相关流程。",
+   "category": "planting",
+   "moduleKey": "cultivate",
+   "fields": [
+    {
+     "path": "cultivate.auto_cultivate",
+     "label": "自动培育",
+     "tooltip": "自动培育花朵",
+     "options": []
+    },
+    {
+     "path": "cultivate.target_flower_ids",
+     "label": "指定花朵",
+     "tooltip": "留空则培育所有已解锁花朵，选择后只培育选中的花朵",
+     "options": []
+    },
+    {
+     "path": "cultivate.auto_harvest",
+     "label": "自动收获",
+     "tooltip": "培育完成后自动收获鲜花",
+     "options": []
+    },
+    {
+     "path": "cultivate.auto_share_reward",
+     "label": "自动领分享奖励",
+     "tooltip": "自动领取培育完成的分享奖励",
+     "options": []
+    },
+    {
+     "path": "cultivate.video_speed",
+     "label": "视频加速",
+     "tooltip": "使用视频加速培育",
+     "options": []
+    },
+    {
+     "path": "cultivate.yuanbao_speedup",
+     "label": "元宝加速",
+     "tooltip": "开启视频加速后，再用元宝立即完成培育冷却。费用=⌈剩余秒数/360⌉元宝",
+     "options": []
+    },
+    {
+     "path": "cultivate.yuanbao_buy_material",
+     "label": "元宝购买材料",
+     "tooltip": "培育材料不足时，自动用元宝从商店购买（5元宝/个）",
+     "options": []
+    },
+    {
+     "path": "cultivate.yuanbao_target_flower_ids",
+     "label": "元宝指定花朵",
+     "tooltip": "留空则对所有花朵生效，选择后元宝加速和元宝购买材料只对选中的花朵生效",
+     "options": []
+    },
+    {
+     "path": "cultivate.yuanbao_limit",
+     "label": "元宝花费上限",
+     "tooltip": "培育/购买材料的每日元宝消耗上限，0=不限制",
+     "options": []
+    },
+    {
+     "path": "cultivate.flower_upgrade",
+     "label": "鲜花升级",
+     "tooltip": "自动升级鲜花品质",
+     "options": []
+    },
+    {
+     "path": "cultivate.target_level",
+     "label": "目标等级",
+     "tooltip": "鲜花升级目标等级，范围1-20",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-friend-steal",
+   "title": "好友偷花",
+   "desc": "按配置自动偷取好友花朵。",
+   "category": "planting",
+   "moduleKey": "friend_steal",
+   "fields": [
+    {
+     "path": "friend_steal.steal_elves",
+     "label": "偷取花灵",
+     "tooltip": "识别有花灵的地块（金色小手）并尝试偷取，每天最多偷4个花灵；即使开启避开花灵土地，仍会尝试偷花灵",
+     "options": []
+    },
+    {
+     "path": "friend_steal.disable_normal_steal_until_elves_full",
+     "label": "偷满花灵前禁用偷花",
+     "tooltip": "当天好友花灵偷取数量未达到上限时，只偷花灵并暂停普通偷花；达到上限后自动恢复普通偷花。该限制也优先于晚上用完剩余次数",
+     "options": []
+    },
+    {
+     "path": "friend_steal.steal_elf_ids",
+     "label": "指定花灵",
+     "tooltip": "只偷取指定的花灵，不选则偷所有花灵",
+     "options": []
+    },
+    {
+     "path": "friend_steal.target_elf_friend_names",
+     "label": "指定好友",
+     "tooltip": "只偷取指定好友的花灵，输入好友昵称或主页ID（昵称支持部分匹配），留空表示不限制",
+     "options": []
+    },
+    {
+     "path": "friend_steal.exclude_elf_friend_names",
+     "label": "排除好友",
+     "tooltip": "不偷取这些好友的花灵，输入好友昵称或主页ID（昵称支持部分匹配），留空表示不排除；与指定好友冲突时以排除为准",
+     "options": []
+    },
+    {
+     "path": "friend_steal.avoid_elf_land",
+     "label": "偷花避开花灵土地",
+     "tooltip": "如果好友土地里有花灵或种有花灵主花，则跳过该好友不偷普通花；花灵偷取不受此选项影响",
+     "options": []
+    },
+    {
+     "path": "friend_steal.target_steal_friend_names",
+     "label": "指定好友",
+     "tooltip": "只偷取指定好友的普通花卉，输入好友昵称或主页ID（昵称支持部分匹配），留空表示不限制",
+     "options": []
+    },
+    {
+     "path": "friend_steal.exclude_steal_friend_names",
+     "label": "排除好友",
+     "tooltip": "不偷取这些好友的普通花卉，输入好友昵称或主页ID（昵称支持部分匹配），留空表示不排除；与指定好友冲突时以排除为准",
+     "options": []
+    },
+    {
+     "path": "friend_steal.mode",
+     "label": "偷花模式",
+     "tooltip": "",
+     "options": [
+      {
+       "label": "按品质筛选",
+       "value": "quality"
+      },
+      {
+       "label": "仅偷指定花朵",
+       "value": "include"
+      },
+      {
+       "label": "排除指定花朵",
+       "value": "exclude"
+      },
+      {
+       "label": "仅偷未培育花朵",
+       "value": "uncultivated"
+      }
+     ]
+    },
+    {
+     "path": "friend_steal.target_qualities",
+     "label": "目标品质",
+     "tooltip": "花卉品种固有品质（凡→仙），与培育等级无关，请至少选择一个品质",
+     "options": [
+      {
+       "label": "凡",
+       "value": "1"
+      },
+      {
+       "label": "普",
+       "value": "2"
+      },
+      {
+       "label": "珍",
+       "value": "3"
+      },
+      {
+       "label": "华",
+       "value": "4"
+      },
+      {
+       "label": "仙",
+       "value": "5"
+      }
+     ]
+    },
+    {
+     "path": "friend_steal.target_flower_ids",
+     "label": "指定花朵",
+     "tooltip": "偷花模式为「仅偷指定花朵」时生效，请至少选择一个花朵",
+     "options": []
+    },
+    {
+     "path": "friend_steal.exclude_flower_ids",
+     "label": "排除花朵",
+     "tooltip": "无论何种模式，这些花朵都不会被偷取",
+     "options": []
+    },
+    {
+     "path": "friend_steal.buy_attempts",
+     "label": "自动购买偷取次数",
+     "tooltip": "偷花次数用完后自动购买；购买上限按每个好友独立计算",
+     "options": []
+    },
+    {
+     "path": "friend_steal.buy_count",
+     "label": "单好友购买上限",
+     "tooltip": "每个好友最多购买次数，0 表示不购买",
+     "options": []
+    },
+    {
+     "path": "friend_steal.forbidden_start",
+     "label": "禁止偷花时段",
+     "tooltip": "设置一个时间段，在该时段内不执行偷花。留空表示不限制",
+     "options": []
+    },
+    {
+     "path": "friend_steal.use_remaining_at_night",
+     "label": "晚上用完剩余次数",
+     "tooltip": "23:00后忽略所有偷花筛选条件（品质、指定花朵、排除花朵等），直接偷任何普通花耗光免费次数，但不自动购买次数。注意：避开花灵土地此条件仍然生效",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-flower-elves",
+   "title": "花灵",
+   "desc": "自动派遣花灵、收取奖励、花灵密令。",
+   "category": "planting",
+   "moduleKey": "flower_elves",
+   "fields": [
+    {
+     "path": "flower_elves.auto_plant_elf",
+     "label": "自动种花灵",
+     "tooltip": "自动种植主花+副花组合，循环直到达到今日收获上限",
+     "options": []
+    },
+    {
+     "path": "flower_elves.selected_elves_id",
+     "label": "选择花灵",
+     "tooltip": "选择要种植的花灵（主花+副花组合）",
+     "options": []
+    },
+    {
+     "path": "flower_elves.elves_main_count",
+     "label": "主花数量",
+     "tooltip": "主花（精灵花）种植数量，1~8块地",
+     "options": []
+    },
+    {
+     "path": "flower_elves.harvest_delay_minutes",
+     "label": "延时收获",
+     "tooltip": "浇水/加速后等待指定分钟数再收获，让花灵在地里待一会儿供好友偷取。0表示不延时",
+     "options": []
+    },
+    {
+     "path": "flower_elves.plant_time_start",
+     "label": "种植时间段",
+     "tooltip": "只在指定时间段内执行花灵种植，时间段外跳过种植模块",
+     "options": []
+    },
+    {
+     "path": "flower_elves.auto_unlock_place",
+     "label": "自动解锁派遣位",
+     "tooltip": "自动解锁花灵派遣位置",
+     "options": []
+    },
+    {
+     "path": "flower_elves.auto_upgrade_book",
+     "label": "自动升级图鉴",
+     "tooltip": "自动升级花灵图鉴",
+     "options": []
+    },
+    {
+     "path": "flower_elves.auto_draw_elves",
+     "label": "自动抽取花灵",
+     "tooltip": "自动抽取花灵藏品盲盒",
+     "options": []
+    },
+    {
+     "path": "flower_elves.auto_request_assist",
+     "label": "自动申请协助",
+     "tooltip": "自动申请好友协助花灵",
+     "options": []
+    },
+    {
+     "path": "flower_elves.auto_recv_assist",
+     "label": "自动领取协助加成",
+     "tooltip": "自动领取好友协助加成",
+     "options": []
+    },
+    {
+     "path": "flower_elves.auto_assist_friend",
+     "label": "自动协助好友",
+     "tooltip": "自动协助好友的花灵",
+     "options": []
+    },
+    {
+     "path": "flower_elves.max_assist_friend",
+     "label": "协助次数上限",
+     "tooltip": "协助好友成功的次数上限，达到后不再查询协助（默认3次）",
+     "options": []
+    },
+    {
+     "path": "flower_elves.auto_dispatch",
+     "label": "自动派遣花灵",
+     "tooltip": "自动派遣花灵到空闲位置",
+     "options": []
+    },
+    {
+     "path": "flower_elves.dispatch_double_only",
+     "label": "只派遣双倍花灵",
+     "tooltip": "仅派遣当期双倍活动花灵；无活动或无库存时跳过派遣",
+     "options": []
+    },
+    {
+     "path": "flower_elves.dispatch_elves_count",
+     "label": "每次派遣数量",
+     "tooltip": "每个派遣槽位一次派遣的花灵数量，1~12（受游戏上限限制）",
+     "options": []
+    },
+    {
+     "path": "flower_elves.auto_speed_dispatch",
+     "label": "自动加速派遣",
+     "tooltip": "自动加速花灵派遣",
+     "options": []
+    },
+    {
+     "path": "flower_elves.auto_recv_dispatch_reward",
+     "label": "自动领取派遣奖励",
+     "tooltip": "自动收取花灵派遣奖励",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-flower-art",
+   "title": "花艺上架",
+   "desc": "自动售卖花艺。",
+   "category": "planting",
+   "moduleKey": "flower_art",
+   "fields": [
+    {
+     "path": "flower_art.auto_unlock_rack",
+     "label": "自动解锁花架",
+     "tooltip": "自动解锁花艺花架",
+     "options": []
+    },
+    {
+     "path": "flower_art.auto_put",
+     "label": "自动上架",
+     "tooltip": "自动上架花艺到花架",
+     "options": []
+    },
+    {
+     "path": "flower_art.auto_make",
+     "label": "自动制作",
+     "tooltip": "花架有空位时自动制作花艺并上架，关闭后仅上架背包中已有的花艺",
+     "options": []
+    },
+    {
+     "path": "flower_art.specified_arts",
+     "label": "指定花艺",
+     "tooltip": "指定花艺配方。每个花瓶下可选「全部配方」（等同于选整个花瓶）或具体配方。选具体配方可精准指定使用高库存花朵的配方，避免系统自动挑低库存配方制作",
+     "options": []
+    },
+    {
+     "path": "flower_art.put_count",
+     "label": "上架数量",
+     "tooltip": "每次上架花艺数量，0-12",
+     "options": []
+    },
+    {
+     "path": "flower_art.sort_strategy",
+     "label": "优先上架",
+     "tooltip": "选择花艺上架的优先级策略",
+     "options": [
+      {
+       "label": "售价最高",
+       "value": "price"
+      },
+      {
+       "label": "库存最多",
+       "value": "stock"
+      }
+     ]
+    },
+    {
+     "path": "flower_art.flower_art_exp",
+     "label": "花艺经验",
+     "tooltip": "自动领取花艺经验",
+     "options": []
+    },
+    {
+     "path": "flower_art.album_reward",
+     "label": "图鉴奖励",
+     "tooltip": "自动领取花艺图鉴奖励",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-flower-market",
+   "title": "花贸市场",
+   "desc": "自动上架花朵售卖、好友摊位扫货。",
+   "category": "planting",
+   "moduleKey": "flower_market",
+   "fields": [
+    {
+     "path": "flower_market.recv_income",
+     "label": "收取金币",
+     "tooltip": "收取花贸市场待领取的金币",
+     "options": []
+    },
+    {
+     "path": "flower_market.auto_unlock_shelf",
+     "label": "自动解锁货架",
+     "tooltip": "花费元宝自动解锁花贸市场货架",
+     "options": []
+    },
+    {
+     "path": "flower_market.auto_put",
+     "label": "自动上架",
+     "tooltip": "自动上架花朵到花贸市场售卖",
+     "options": []
+    },
+    {
+     "path": "flower_market.only_cultivated",
+     "label": "仅上架已培育花朵",
+     "tooltip": "开启后只上架已完成培育、可种植的花朵；正在培育或尚未培育的花朵不会上架",
+     "options": []
+    },
+    {
+     "path": "flower_market.strategy",
+     "label": "上架策略",
+     "tooltip": "",
+     "options": [
+      {
+       "label": "库存最多",
+       "value": "most_stock"
+      },
+      {
+       "label": "指定花朵",
+       "value": "specified"
+      },
+      {
+       "label": "指定品质",
+       "value": "quality"
+      }
+     ]
+    },
+    {
+     "path": "flower_market.target_flower_ids",
+     "label": "指定花朵",
+     "tooltip": "上架策略为「指定花朵」时生效，请至少选择一个花朵",
+     "options": []
+    },
+    {
+     "path": "flower_market.target_qualities",
+     "label": "指定品质",
+     "tooltip": "上架策略为「指定品质」时生效，请至少选择一个品质",
+     "options": [
+      {
+       "label": "凡",
+       "value": "1"
+      },
+      {
+       "label": "普",
+       "value": "2"
+      },
+      {
+       "label": "珍",
+       "value": "3"
+      },
+      {
+       "label": "华",
+       "value": "4"
+      },
+      {
+       "label": "仙",
+       "value": "5"
+      }
+     ]
+    },
+    {
+     "path": "flower_market.exclude_flower_ids",
+     "label": "排除指定花朵",
+     "tooltip": "上架策略为「库存最多」时生效，这些花朵不会被上架，留空表示不排除",
+     "options": []
+    },
+    {
+     "path": "flower_market.price_strategy",
+     "label": "价格策略",
+     "tooltip": "",
+     "options": [
+      {
+       "label": "最低价",
+       "value": "low"
+      },
+      {
+       "label": "中等价",
+       "value": "medium"
+      },
+      {
+       "label": "最高价",
+       "value": "high"
+      }
+     ]
+    },
+    {
+     "path": "flower_market.put_count",
+     "label": "上架数量",
+     "tooltip": "每次上架花朵数量",
+     "options": []
+    },
+    {
+     "path": "flower_market.password",
+     "label": "上架密码",
+     "tooltip": "上架时需要输入的密码（如有设置），仅支持 4 位数字，留空表示无密码",
+     "options": []
+    },
+    {
+     "path": "flower_market.buy_put_limit",
+     "label": "今日用元宝购买上架次数（次）",
+     "tooltip": "",
+     "options": []
+    },
+    {
+     "path": "flower_market.friend_shop",
+     "label": "好友摊位扫货",
+     "tooltip": "自动购买好友摊位上的花朵",
+     "options": []
+    },
+    {
+     "path": "flower_market.shop_target_friend_names",
+     "label": "指定好友",
+     "tooltip": "只购买指定好友摊位上的花朵，输入好友昵称或主页ID（昵称支持部分匹配），留空表示不限制",
+     "options": []
+    },
+    {
+     "path": "flower_market.shop_exclude_friend_names",
+     "label": "排除好友",
+     "tooltip": "排除指定好友的摊位，不购买这些好友的花朵，输入好友昵称或主页ID（昵称支持部分匹配），留空表示不排除",
+     "options": []
+    },
+    {
+     "path": "flower_market.shop_strategy",
+     "label": "扫货策略",
+     "tooltip": "",
+     "options": [
+      {
+       "label": "全部",
+       "value": "all"
+      },
+      {
+       "label": "指定花朵",
+       "value": "specified"
+      },
+      {
+       "label": "指定品质",
+       "value": "quality"
+      },
+      {
+       "label": "排除花朵",
+       "value": "exclude"
+      }
+     ]
+    },
+    {
+     "path": "flower_market.shop_target_flower_ids",
+     "label": "扫货目标花朵",
+     "tooltip": "扫货策略为「指定花朵」时生效，请至少选择一个花朵",
+     "options": []
+    },
+    {
+     "path": "flower_market.shop_target_qualities",
+     "label": "扫货目标品质",
+     "tooltip": "扫货策略为「指定品质」时生效，请至少选择一个品质",
+     "options": [
+      {
+       "label": "凡",
+       "value": "1"
+      },
+      {
+       "label": "普",
+       "value": "2"
+      },
+      {
+       "label": "珍",
+       "value": "3"
+      },
+      {
+       "label": "华",
+       "value": "4"
+      },
+      {
+       "label": "仙",
+       "value": "5"
+      }
+     ]
+    },
+    {
+     "path": "flower_market.shop_exclude_flower_ids",
+     "label": "排除花朵",
+     "tooltip": "扫货策略为「排除花朵」时生效，排除列表中的花朵不会被购买",
+     "options": []
+    },
+    {
+     "path": "flower_market.shop_password",
+     "label": "扫货密码",
+     "tooltip": "购买好友摊位时需要输入的密码（如有设置），仅支持 4 位数字，留空表示无密码",
+     "options": []
+    },
+    {
+     "path": "flower_market.min_duration",
+     "label": "最小上架时长（分钟）",
+     "tooltip": "只购买上架时长超过此时间的好友花朵，0表示不过滤",
+     "options": []
+    },
+    {
+     "path": "flower_market.shop_continuous_duration",
+     "label": "持续扫货（分钟）",
+     "tooltip": "开启后持续扫货指定时间，每0.5秒扫描一次，时间到了退出给其他模块执行。0表示扫一次就退出",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-resident-orders",
+   "title": "居民订单",
+   "desc": "自动完成居民订单，提交花朵获取奖励。",
+   "category": "orders",
+   "moduleKey": "resident_orders",
+   "fields": [
+    {
+     "path": "resident_orders.daily_finish_limit",
+     "label": "居民订单每日上限",
+     "tooltip": "居民订单每天最多完成的次数，达到上限后会等待第二天重置",
+     "options": []
+    },
+    {
+     "path": "resident_orders.quality_filter",
+     "label": "以下品质的花朵不提交",
+     "tooltip": "排除指定品质的订单，留空则提交所有品质",
+     "options": [
+      {
+       "label": "凡",
+       "value": "1"
+      },
+      {
+       "label": "普",
+       "value": "2"
+      },
+      {
+       "label": "珍",
+       "value": "3"
+      },
+      {
+       "label": "华",
+       "value": "4"
+      },
+      {
+       "label": "仙",
+       "value": "5"
+      }
+     ]
+    },
+    {
+     "path": "resident_orders.execute_time_start",
+     "label": "执行时间段",
+     "tooltip": "只在指定时间段内执行居民订单，时间段外跳过。留空表示全天执行",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-satin-orders",
+   "title": "绸缎订单",
+   "desc": "自动完成绸缎订单。",
+   "category": "orders",
+   "moduleKey": "satin_orders",
+   "fields": [
+    {
+     "path": "satin_orders.satin_finish_limit",
+     "label": "绸缎订单上限",
+     "tooltip": "绸缎订单每天最多完成的次数",
+     "options": []
+    },
+    {
+     "path": "satin_orders.execute_time_start",
+     "label": "执行时间段",
+     "tooltip": "只在指定时间段内执行绸缎订单，时间段外跳过。留空表示全天执行",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-decorate-orders",
+   "title": "建材订单",
+   "desc": "自动完成建材订单。",
+   "category": "orders",
+   "moduleKey": "decorate_orders",
+   "fields": [
+    {
+     "path": "decorate_orders.decorate_finish_limit",
+     "label": "建材订单上限",
+     "tooltip": "建材订单每天最多完成的次数",
+     "options": []
+    },
+    {
+     "path": "decorate_orders.execute_time_start",
+     "label": "执行时间段",
+     "tooltip": "只在指定时间段内执行建材订单，时间段外跳过。留空表示全天执行",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-customer-orders",
+   "title": "顾客订单",
+   "desc": "自动完成顾客订单。",
+   "category": "orders",
+   "moduleKey": "customer_orders",
+   "fields": [
+    {
+     "path": "customer_orders.daily_finish_limit",
+     "label": "顾客订单每日上限",
+     "tooltip": "顾客订单每天最多完成 350 次，达到上限后等待第二天重置",
+     "options": []
+    },
+    {
+     "path": "customer_orders.flower_shop_coin_amounts",
+     "label": "只做以下花坊币数量",
+     "tooltip": "只制作并提交奖励为所选花坊币数量的顾客订单；至少选择一项",
+     "options": [
+      {
+       "label": "1个",
+       "value": "1"
+      },
+      {
+       "label": "2个",
+       "value": "2"
+      },
+      {
+       "label": "3个",
+       "value": "3"
+      }
+     ]
+    },
+    {
+     "path": "customer_orders.auto_reject",
+     "label": "自动拒绝",
+     "tooltip": "自动拒绝不符合条件的顾客订单",
+     "options": []
+    },
+    {
+     "path": "customer_orders.cultivable_only",
+     "label": "仅已培育",
+     "tooltip": "开启时只使用已解锁培育的花朵制作花艺；关闭后背包有库存的未培育花朵也可用于制作",
+     "options": []
+    },
+    {
+     "path": "customer_orders.execute_time_start",
+     "label": "执行时间段",
+     "tooltip": "只在指定时间段内执行顾客订单，时间段外跳过。留空表示全天执行",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-court-order",
+   "title": "宫廷订单",
+   "desc": "自动完成宫廷特供订单。",
+   "category": "orders",
+   "moduleKey": "court_order",
+   "fields": [
+    {
+     "path": "court_order.quality_filter",
+     "label": "以下品质的花朵不提交",
+     "tooltip": "排除指定品质的宫廷订单，留空则提交所有品质",
+     "options": [
+      {
+       "label": "凡",
+       "value": "1"
+      },
+      {
+       "label": "普",
+       "value": "2"
+      },
+      {
+       "label": "珍",
+       "value": "3"
+      },
+      {
+       "label": "华",
+       "value": "4"
+      },
+      {
+       "label": "仙",
+       "value": "5"
+      }
+     ]
+    },
+    {
+     "path": "court_order.free_refresh_on_filtered",
+     "label": "以上品质的花朵免费刷新一次",
+     "tooltip": "订单花材品质在上面选择的排除列表中时，仅当天免费次数内（每天第 1 次）自动刷新换单；免费次数已用完则不刷新，不消耗元宝",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-team-orders",
+   "title": "组团订单",
+   "desc": "自动处理组团订单。",
+   "category": "orders",
+   "moduleKey": "team_orders",
+   "fields": [
+    {
+     "path": "team_order_config.buy_again",
+     "label": "再来一单",
+     "tooltip": "完成后自动购买新的组团订单",
+     "options": []
+    },
+    {
+     "path": "team_order_config.skip_submit_flower",
+     "label": "不自动交花",
+     "tooltip": "开启后只接任务拿基础经验，不提交花朵，立即结算",
+     "options": []
+    },
+    {
+     "path": "team_order_config.only_cultivated",
+     "label": "仅已培育",
+     "tooltip": "只完成已培育花朵的组团订单",
+     "options": []
+    },
+    {
+     "path": "team_order_config.min_bag_reserve",
+     "label": "保留库存",
+     "tooltip": "提交花朵后背包剩余库存不得低于该数量，不足则刷新换一批花。0 表示不限制",
+     "options": []
+    },
+    {
+     "path": "team_order_config.quality_filter",
+     "label": "以下品质的花朵不提交",
+     "tooltip": "排除指定品质的组团订单，留空则提交所有品质",
+     "options": [
+      {
+       "label": "凡",
+       "value": "1"
+      },
+      {
+       "label": "普",
+       "value": "2"
+      },
+      {
+       "label": "珍",
+       "value": "3"
+      },
+      {
+       "label": "华",
+       "value": "4"
+      },
+      {
+       "label": "仙",
+       "value": "5"
+      }
+     ]
+    },
+    {
+     "path": "team_order_config.exclude_flower_ids",
+     "label": "指定花朵不提交",
+     "tooltip": "选中的花朵不会提交，遇到时会刷新换花",
+     "options": []
+    },
+    {
+     "path": "team_order_config.execute_time_start",
+     "label": "执行时间段",
+     "tooltip": "只在指定时间段内执行组团订单，时间段外跳过。留空表示全天执行",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-peddler",
+   "title": "云游商人",
+   "desc": "周一开放时自动投资、领取收益并按策略续投。",
+   "category": "orders",
+   "moduleKey": "peddler",
+   "fields": [
+    {
+     "path": "peddler.profit_strategy",
+     "label": "收益策略",
+     "tooltip": "最大收益会持续复投至最终阶段；每期结算会在收益可领取时立即结算",
+     "options": []
+    },
+    {
+     "path": "peddler.auto_restart",
+     "label": "结算后自动续投",
+     "tooltip": "结算到账后自动投入100元宝开启下一轮",
+     "options": []
+    },
+    {
+     "path": "peddler.yuanbao_reserve",
+     "label": "元宝保留量",
+     "tooltip": "仅在投入新一轮本金时检查；投入后元宝不得低于该数量，0表示不保留",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-guild-land",
+   "title": "公会土地",
+   "desc": "自动收获和种植公会土地。",
+   "category": "guild",
+   "moduleKey": "guild_land",
+   "fields": [
+    {
+     "path": "guild.land_harvest",
+     "label": "自动收获",
+     "tooltip": "",
+     "options": []
+    },
+    {
+     "path": "guild.land_plant",
+     "label": "自动种植",
+     "tooltip": "",
+     "options": []
+    },
+    {
+     "path": "guild.land_auto_upgrade",
+     "label": "自动升级土地",
+     "tooltip": "自动升级已解锁的公会土地，按等级从低到高升级，公会币足够就一直升，直到满级或公会币不足",
+     "options": []
+    },
+    {
+     "path": "guild.land_auto_unlock",
+     "label": "自动解锁新土地",
+     "tooltip": "自动解锁公会等级达标且公会币足够的未解锁土地",
+     "options": []
+    },
+    {
+     "path": "guild.plant_mode",
+     "label": "种植模式",
+     "tooltip": "选择公会土地种植策略",
+     "options": [
+      {
+       "label": "指定品质",
+       "value": "quality"
+      },
+      {
+       "label": "最少优先",
+       "value": "count"
+      },
+      {
+       "label": "等级最低优先",
+       "value": "level_low"
+      },
+      {
+       "label": "指定花朵",
+       "value": "specific"
+      }
+     ]
+    },
+    {
+     "path": "guild.quality_filter",
+     "label": "指定品质",
+     "tooltip": "公会土地花卉品质，请至少选择一个品质",
+     "options": [
+      {
+       "label": "凡",
+       "value": "1"
+      },
+      {
+       "label": "普",
+       "value": "2"
+      },
+      {
+       "label": "珍",
+       "value": "3"
+      },
+      {
+       "label": "华",
+       "value": "4"
+      },
+      {
+       "label": "仙",
+       "value": "5"
+      }
+     ]
+    },
+    {
+     "path": "guild.specific_flower_ids",
+     "label": "指定花朵",
+     "tooltip": "仅种植选中的花朵，请至少选择一个花朵",
+     "options": []
+    },
+    {
+     "path": "guild.plant_blacklist",
+     "label": "种植黑名单",
+     "tooltip": "不种植这些花朵，所有种植模式下生效",
+     "options": []
+    },
+    {
+     "path": "guild.flower_level_min",
+     "label": "花朵等级范围",
+     "tooltip": "按花朵培育等级过滤，只种植此等级范围内的花朵，0表示不限制",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-guild-build",
+   "title": "公会建设",
+   "desc": "自动完成视频/金币/元宝建设。",
+   "category": "guild",
+   "moduleKey": "guild_build",
+   "fields": [
+    {
+     "path": "guild.build_video",
+     "label": "视频建设",
+     "tooltip": "",
+     "options": []
+    },
+    {
+     "path": "guild.build_gold_count",
+     "label": "金币建设次数",
+     "tooltip": "每次10建设值",
+     "options": []
+    },
+    {
+     "path": "guild.build_yuanbao_count",
+     "label": "元宝建设次数",
+     "tooltip": "每次20建设值",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-guild-race",
+   "title": "公会竞赛",
+   "desc": "自动处理竞赛任务、升级、删除、领奖。",
+   "category": "guild",
+   "moduleKey": "guild_race",
+   "fields": [
+    {
+     "path": "guild.race_land_harvest_mode",
+     "label": "全部",
+     "tooltip": "",
+     "options": [
+      {
+       "label": "全部",
+       "value": "all"
+      },
+      {
+       "label": "仅指定花朵",
+       "value": "include"
+      },
+      {
+       "label": "排除指定花朵",
+       "value": "exclude"
+      }
+     ]
+    },
+    {
+     "path": "guild.take_mode",
+     "label": "收取模式",
+     "tooltip": "",
+     "options": [
+      {
+       "label": "指定品质",
+       "value": "quality"
+      },
+      {
+       "label": "指定花朵",
+       "value": "specific"
+      },
+      {
+       "label": "指定成员（任意花）",
+       "value": "member"
+      }
+     ]
+    },
+    {
+     "path": "guild.take_quality_filter",
+     "label": "收取品质",
+     "tooltip": "只收取指定品质的花，请至少选择一个品质",
+     "options": [
+      {
+       "label": "凡",
+       "value": "1"
+      },
+      {
+       "label": "普",
+       "value": "2"
+      },
+      {
+       "label": "珍",
+       "value": "3"
+      },
+      {
+       "label": "华",
+       "value": "4"
+      },
+      {
+       "label": "仙",
+       "value": "5"
+      }
+     ]
+    },
+    {
+     "path": "guild.take_flower_ids",
+     "label": "收取花朵",
+     "tooltip": "只收取指定的花朵，请至少选择一个花朵",
+     "options": []
+    },
+    {
+     "path": "guild.take_member_targets",
+     "label": "指定成员",
+     "tooltip": "只收取指定公会成员分享的任意花朵。优先从列表选择以保存主页ID；也可手动输入完整昵称或主页ID",
+     "options": []
+    },
+    {
+     "path": "guild.race_auto_take",
+     "label": "自动接取任务",
+     "tooltip": "自动从任务面板接取竞赛任务",
+     "options": []
+    },
+    {
+     "path": "guild.race_min_score_config.e.min",
+     "label": "接取分数限制",
+     "tooltip": "各类型任务接取的分数范围，0~0=不接取",
+     "options": []
+    },
+    {
+     "path": "guild.race_upgrade_uids",
+     "label": "指定升级者",
+     "tooltip": "仅接取被指定用户昵称或主页ID升级过的任务（昵称支持部分匹配），留空表示不限制升级者",
+     "options": []
+    },
+    {
+     "path": "guild.race_take_delay",
+     "label": "接取延迟",
+     "tooltip": "任务出现后等待指定秒数再接取，避免第一时间抢到被他人升级的任务；0表示不等待",
+     "options": []
+    },
+    {
+     "path": "guild.race_avoid_in_progress",
+     "label": "避开接有进度的任务",
+     "tooltip": "避开已有完成进度的任务（可能是他人放弃的任务）",
+     "options": []
+    },
+    {
+     "path": "guild.race_auto_refresh",
+     "label": "自动接取刷新任务",
+     "tooltip": "如果自动接取任务没有接到任务，则自动执行此逻辑",
+     "options": []
+    },
+    {
+     "path": "guild.race_refresh_take_score_min",
+     "label": "接取任务分数",
+     "tooltip": "只接取分数在此范围内的任务当刷料，0=不限",
+     "options": []
+    },
+    {
+     "path": "guild.race_refresh_use_ad",
+     "label": "看视频刷新任务",
+     "tooltip": "看广告视频刷新当前刷料任务，每日 8 次",
+     "options": []
+    },
+    {
+     "path": "guild.race_refresh_yuanbao_idx",
+     "label": "元宝刷新档位",
+     "tooltip": "不使用元宝刷新，或选择刷新任务池档位：普通池2元宝 / 高分池8元宝保底14分 / 高分池16元宝保底21分",
+     "options": []
+    },
+    {
+     "path": "guild.race_refresh_yuanbao_max",
+     "label": "单轮刷新上限",
+     "tooltip": "每轮最多元宝刷新次数，防止元宝消耗过多",
+     "options": []
+    },
+    {
+     "path": "guild.race_refresh_yuanbao_limit",
+     "label": "当日元宝上限",
+     "tooltip": "当日元宝刷新花费上限，达到后当天不再使用元宝刷新；0=不限制",
+     "options": []
+    },
+    {
+     "path": "guild.race_refresh_yuanbao_keep",
+     "label": "账号保留元宝",
+     "tooltip": "使用元宝刷新后账号至少保留的元宝数，余额不足以同时满足保留值和刷新消耗时停止元宝刷新；0=不保留",
+     "options": []
+    },
+    {
+     "path": "guild.race_refresh_stop_origin_gold_score",
+     "label": "停止条件",
+     "tooltip": "刷料任务满足以下任一条件即停止：原金分数大于等于设定值 / 刷到指定花朵的种植任务 / 当前分数大于等于设定值。填 0 或留空表示该条件不启用；开启「非VIP商店购买任务」后，刷到VIP商店购买任务即使分数达标也继续刷",
+     "options": []
+    },
+    {
+     "path": "guild.race_refresh_give_up",
+     "label": "达标后放弃",
+     "tooltip": "刷到达标任务后放弃回任务池；关闭则达标任务保留给自己做（需配合开启自动执行任务/自动提交）",
+     "options": []
+    },
+    {
+     "path": "guild.race_refresh_give_up_upgrade_flower_ids",
+     "label": "放弃前先升级的条件",
+     "tooltip": "满足以下任一条件的任务在放弃前才消耗元宝升级：指定花朵的种植任务 / 当前分数大于等于设定值。填 0 或留空表示该条件不启用；两个都未设置则永不升级",
+     "options": []
+    },
+    {
+     "path": "guild.race_auto_finish",
+     "label": "自动提交",
+     "tooltip": "任务进度达标后自动提交领取竞赛任务奖励",
+     "options": []
+    },
+    {
+     "path": "guild.race_auto_do_task",
+     "label": "自动执行任务",
+     "tooltip": "主动执行竞赛任务内容（如自动做居民订单、收获鲜花等）",
+     "options": []
+    },
+    {
+     "path": "guild.race_auto_upgrade",
+     "label": "自动升级任务",
+     "tooltip": "自动升级进行中的竞赛任务以提高分数",
+     "options": []
+    },
+    {
+     "path": "guild.race_upgrade_give_up",
+     "label": "升级后放弃任务",
+     "tooltip": "",
+     "options": []
+    },
+    {
+     "path": "guild.race_upgrade_give_up_mode",
+     "label": "种植任务放弃规则",
+     "tooltip": "升级后放弃任务时对种植任务（收获鲜花）的筛选规则",
+     "options": [
+      {
+       "label": "全部放弃",
+       "value": "all"
+      },
+      {
+       "label": "不放弃以下花朵的种植任务",
+       "value": "exclude"
+      },
+      {
+       "label": "只放弃以下花朵的种植任务",
+       "value": "include"
+      }
+     ]
+    },
+    {
+     "path": "guild.race_upgrade_give_up_flower_ids",
+     "label": "放弃规则花朵",
+     "tooltip": "",
+     "options": []
+    },
+    {
+     "path": "guild.race_delete_low_score",
+     "label": "删除指定分数范围的任务",
+     "tooltip": "自动删除指定分数范围的竞赛任务",
+     "options": []
+    },
+    {
+     "path": "guild.race_delete_score_min",
+     "label": "删除分数范围",
+     "tooltip": "删除分数在 [下限, 上限] 范围内的任务，两个都为 0 时不删除",
+     "options": []
+    },
+    {
+     "path": "guild.race_keep_origin_gold",
+     "label": "保留原金任务",
+     "tooltip": "分数范围内的原金任务不删除",
+     "options": []
+    },
+    {
+     "path": "guild.race_keep_upgraded",
+     "label": "保留已升级任务",
+     "tooltip": "分数范围内的已升级任务不删除",
+     "options": []
+    },
+    {
+     "path": "guild.race_delete_flower_ids",
+     "label": "删除指定花朵任务",
+     "tooltip": "自动删除收获/培育指定花朵的竞赛任务（空=不删除；勾选保留原金/已升级时不删对应任务）",
+     "options": []
+    },
+    {
+     "path": "guild.race_delete_vip_shop",
+     "label": "删除VIP商店任务",
+     "tooltip": "自动删除任务池中空闲的VIP商店购买任务（未开通VIP月卡做不了，删除不占任务池；分数范围0/0=全部删除；勾选保留原金/已升级时不删对应任务）",
+     "options": []
+    },
+    {
+     "path": "guild.race_delete_time_start",
+     "label": "删除任务的执行时间段",
+     "tooltip": "只在指定时间段内执行删除任务（含删除指定分数范围/指定花朵/VIP商店任务），时间段外跳过。留空表示全天执行",
+     "options": []
+    },
+    {
+     "path": "guild.race_box",
+     "label": "领取竞赛宝箱",
+     "tooltip": "自动领取公会积分达标后的竞赛宝箱",
+     "options": []
+    },
+    {
+     "path": "guild.race_auto_buy_task",
+     "label": "自动购买次数",
+     "tooltip": "余额次数为0时自动购买，每次消耗45元宝",
+     "options": []
+    },
+    {
+     "path": "guild.race_buy_task_max",
+     "label": "最大购买次数",
+     "tooltip": "0=买满可用次数，填数字=最多购买该次数",
+     "options": []
+    },
+    {
+     "path": "guild.race_priority",
+     "label": "任务优先级",
+     "tooltip": "拖拽调整优先级顺序（上方=优先接取），开关控制是否跳过",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-guild-share",
+   "title": "公会分享",
+   "desc": "自动分享和领取公会花展。",
+   "category": "guild",
+   "moduleKey": "guild_share",
+   "fields": [
+    {
+     "path": "guild.share_auto",
+     "label": "自动分享",
+     "tooltip": "",
+     "options": []
+    },
+    {
+     "path": "guild.share_auto_unlock",
+     "label": "花费元宝解锁分享槽位",
+     "tooltip": "自动花费元宝解锁分享槽位（50/150/300元宝）",
+     "options": []
+    },
+    {
+     "path": "guild.share_mode",
+     "label": "分享模式",
+     "tooltip": "",
+     "options": [
+      {
+       "label": "库存最多",
+       "value": "most_stock"
+      },
+      {
+       "label": "指定品质",
+       "value": "quality"
+      },
+      {
+       "label": "指定花朵",
+       "value": "specific"
+      }
+     ]
+    },
+    {
+     "path": "guild.share_quality_filter",
+     "label": "分享品质",
+     "tooltip": "只分享指定品质的花，请至少选择一个品质",
+     "options": [
+      {
+       "label": "凡",
+       "value": "1"
+      },
+      {
+       "label": "普",
+       "value": "2"
+      },
+      {
+       "label": "珍",
+       "value": "3"
+      },
+      {
+       "label": "华",
+       "value": "4"
+      },
+      {
+       "label": "仙",
+       "value": "5"
+      }
+     ]
+    },
+    {
+     "path": "guild.share_flower_ids",
+     "label": "分享花朵",
+     "tooltip": "只分享指定的花朵，请至少选择一个花朵",
+     "options": []
+    },
+    {
+     "path": "guild.share_take",
+     "label": "收取分享",
+     "tooltip": "",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-guild-shop",
+   "title": "公会商店",
+   "desc": "按商品、库存、折扣和优先级自动购买公会商店商品。",
+   "category": "guild",
+   "moduleKey": "guild_shop",
+   "fields": [
+    {
+     "path": "guild.shop_coin_reserve",
+     "label": "最低保留公会币",
+     "tooltip": "购买、解锁和付费刷新后不得低于此数量；0表示不保留",
+     "options": []
+    },
+    {
+     "path": "guild.shop_auto_unlock",
+     "label": "自动解锁格子",
+     "tooltip": "按顺序解锁商品格子，解锁费用也会遵守最低保留公会币",
+     "options": []
+    },
+    {
+     "path": "guild.shop_unlock_target",
+     "label": "解锁到",
+     "tooltip": "公会商店最多16个商品格子",
+     "options": []
+    },
+    {
+     "path": "guild.shop_refresh_mode",
+     "label": "刷新策略",
+     "tooltip": "先购买当前商店中符合规则的商品，再按此策略刷新并继续购买",
+     "options": [
+      {
+       "label": "不自动刷新",
+       "value": "none"
+      },
+      {
+       "label": "仅使用免费刷新",
+       "value": "free_only"
+      },
+      {
+       "label": "免费刷新后允许付费刷新",
+       "value": "free_and_paid"
+      }
+     ]
+    },
+    {
+     "path": "guild.shop_paid_refresh_limit",
+     "label": "每日付费刷新上限",
+     "tooltip": "按游戏记录的今日已付费刷新次数限制，首次半价技能会自动生效；最多20次",
+     "options": []
+    },
+    {
+     "path": "guild.shop_item_rules",
+     "label": "商品购买顺序",
+     "tooltip": "开启需要购买的商品并拖拽排序。购买时按上方优先级执行，每次购买后重新检查库存和余额",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-guild-touch",
+   "title": "公会摸花",
+   "desc": "自动点赞公会花展成员。",
+   "category": "guild",
+   "moduleKey": "guild_touch",
+   "fields": []
+  },
+  {
+   "id": "mod-guild-redpack",
+   "title": "公会红包",
+   "desc": "自动领取公会红包。",
+   "category": "guild",
+   "moduleKey": "guild_redpack",
+   "fields": []
+  },
+  {
+   "id": "mod-guild-forest",
+   "title": "能量森林",
+   "desc": "自动收取公会能量森林能量。",
+   "category": "guild",
+   "moduleKey": "guild_forest",
+   "fields": []
+  },
+  {
+   "id": "mod-act-yule",
+   "title": "鱼乐无穷",
+   "desc": "自动参与鱼乐无穷活动。",
+   "category": "activity",
+   "moduleKey": "act_yule",
+   "fields": [
+    {
+     "path": "activity.yule.stamina_collect",
+     "label": "体力领取",
+     "tooltip": "",
+     "options": []
+    },
+    {
+     "path": "activity.yule.game_speed",
+     "label": "游戏倍速",
+     "tooltip": "",
+     "options": [
+      {
+       "label": "1倍速(1体力)",
+       "value": "1倍速"
+      },
+      {
+       "label": "2倍速(4体力)",
+       "value": "2倍速"
+      },
+      {
+       "label": "3倍速(8体力)",
+       "value": "3倍速"
+      },
+      {
+       "label": "4倍速(16体力)",
+       "value": "4倍速"
+      }
+     ]
+    },
+    {
+     "path": "activity.yule.fast_game",
+     "label": "快速游戏",
+     "tooltip": "开启后使用快速模式玩游戏，速度更快但得分可能更低",
+     "options": []
+    },
+    {
+     "path": "activity.yule.open_box",
+     "label": "开宝箱",
+     "tooltip": "自动开启游戏中获得的小鱼奖励宝箱",
+     "options": []
+    },
+    {
+     "path": "activity.yule.auto_progress_box",
+     "label": "累计宝箱",
+     "tooltip": "自动领取活动福利中的累计消耗体力阶段宝箱",
+     "options": []
+    },
+    {
+     "path": "activity.yule.show_result",
+     "label": "显示结果",
+     "tooltip": "",
+     "options": []
+    },
+    {
+     "path": "activity.yule.fail_restart",
+     "label": "失败重启",
+     "tooltip": "",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-act-huayang",
+   "title": "花漾物语",
+   "desc": "自动参与花漾物语活动。",
+   "category": "activity",
+   "moduleKey": "act_huayang",
+   "fields": [
+    {
+     "path": "activity.huayang.auto_play",
+     "label": "自动游戏",
+     "tooltip": "仅控制消消乐操作，不影响其他奖励功能开关",
+     "options": []
+    },
+    {
+     "path": "activity.huayang.stamina_collect",
+     "label": "体力领取",
+     "tooltip": "自动领取已完成的每日任务体力",
+     "options": []
+    },
+    {
+     "path": "activity.huayang.auto_progress_box",
+     "label": "累计宝箱",
+     "tooltip": "自动领取活动福利中的累计消耗体力阶段宝箱",
+     "options": []
+    },
+    {
+     "path": "activity.huayang.game_speed",
+     "label": "游戏倍速",
+     "tooltip": "",
+     "options": [
+      {
+       "label": "1倍速",
+       "value": "1倍速"
+      },
+      {
+       "label": "2倍速",
+       "value": "2倍速"
+      },
+      {
+       "label": "3倍速",
+       "value": "3倍速"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "mod-act-cabinet",
+   "title": "喵铺消消",
+   "desc": "自动求解柜格棋盘，并领取免费体力和活动宝箱。",
+   "category": "activity",
+   "moduleKey": "act_cabinet",
+   "fields": [
+    {
+     "path": "activity.cabinet.auto_play",
+     "label": "自动游戏",
+     "tooltip": "自动求解柜格棋盘；体力不足或无法求解时暂停并保留当前关卡，不使用道具、复活或付费加时",
+     "options": []
+    },
+    {
+     "path": "activity.cabinet.stamina_collect",
+     "label": "体力领取",
+     "tooltip": "自动领取已完成且奖励包含喵铺消消体力的免费任务",
+     "options": []
+    },
+    {
+     "path": "activity.cabinet.auto_box",
+     "label": "游戏奖励箱",
+     "tooltip": "按活动背包中的实际数量，自动开启游戏过程中获得的奖励箱",
+     "options": []
+    },
+    {
+     "path": "activity.cabinet.auto_progress_box",
+     "label": "累计宝箱",
+     "tooltip": "自动领取活动福利中已达到门槛的累计进度宝箱",
+     "options": []
+    },
+    {
+     "path": "activity.cabinet.solve_mode",
+     "label": "求解模式",
+     "tooltip": "快速游戏优先降低求解耗时；高分慢速会先保留一条可通关路线，再搜索更少步数以节省体力。优化预算用完后会直接使用当前最佳路线，不会超时停盘",
+     "options": [
+      {
+       "label": "快速游戏模式",
+       "value": "fast"
+      },
+      {
+       "label": "高分慢速模式",
+       "value": "high_score"
+      }
+     ]
+    },
+    {
+     "path": "activity.cabinet.game_speed",
+     "label": "游戏倍速",
+     "tooltip": "",
+     "options": [
+      {
+       "label": "普通（1体力/步）",
+       "value": "普通"
+      },
+      {
+       "label": "快速（5体力/步）",
+       "value": "快速"
+      },
+      {
+       "label": "高速（10体力/步）",
+       "value": "高速"
+      },
+      {
+       "label": "极速（25体力/步）",
+       "value": "极速"
+      },
+      {
+       "label": "神速（100体力/步）",
+       "value": "神速"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "mod-act-silk-flower",
+   "title": "梳丝引线",
+   "desc": "自动参与梳丝引线活动。",
+   "category": "activity",
+   "moduleKey": "act_silk_flower",
+   "fields": [
+    {
+     "path": "activity.silk_flower.auto_play",
+     "label": "自动游戏",
+     "tooltip": "自动进行线轴拼图游戏",
+     "options": []
+    },
+    {
+     "path": "activity.silk_flower.stamina_collect",
+     "label": "体力领取",
+     "tooltip": "领取每日任务奖励获取体力（玩游戏前先领取，确保有体力可用）",
+     "options": []
+    },
+    {
+     "path": "activity.silk_flower.auto_box",
+     "label": "自动开箱",
+     "tooltip": "自动开启游戏中获得的线轴宝箱",
+     "options": []
+    },
+    {
+     "path": "activity.silk_flower.auto_progress_box",
+     "label": "累计宝箱",
+     "tooltip": "自动领取活动福利中累计消耗体力达到 150、300、450、600 时的阶段宝箱",
+     "options": []
+    },
+    {
+     "path": "activity.silk_flower.auto_skill",
+     "label": "自动技能",
+     "tooltip": "喵之力（消除进度条）攒满时自动使用技能消除线轴",
+     "options": []
+    },
+    {
+     "path": "activity.silk_flower.auto_rise",
+     "label": "自动复活",
+     "tooltip": "游戏结束时自动消耗元宝复活（每局限1次）",
+     "options": []
+    },
+    {
+     "path": "activity.silk_flower.keep_board_on_exit",
+     "label": "保留棋盘",
+     "tooltip": "体力不足时暂停本局、不结束游戏，下次回来继续冲击更高分；关闭则体力不足直接结束本局",
+     "options": []
+    },
+    {
+     "path": "activity.silk_flower.game_speed",
+     "label": "游戏倍速",
+     "tooltip": "",
+     "options": [
+      {
+       "label": "普通（1体力/次）",
+       "value": "普通"
+      },
+      {
+       "label": "快速（5体力/次）",
+       "value": "快速"
+      },
+      {
+       "label": "高速（10体力/次）",
+       "value": "高速"
+      },
+      {
+       "label": "极速（25体力/次）",
+       "value": "极速"
+      },
+      {
+       "label": "神速（100体力/次）",
+       "value": "神速"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "mod-act-huajian",
+   "title": "花笺集芳",
+   "desc": "自动完成花笺集芳活动。",
+   "category": "activity",
+   "moduleKey": "act_huajian",
+   "fields": [
+    {
+     "path": "activity.huajian.auto_unlock_slot",
+     "label": "自动解锁槽位",
+     "tooltip": "自动解锁花笺集芳的付费任务槽位",
+     "options": []
+    },
+    {
+     "path": "activity.huajian.max_unlock_slot",
+     "label": "最多解锁至",
+     "tooltip": "",
+     "options": [
+      {
+       "label": "第 2 个任务槽",
+       "value": "2"
+      },
+      {
+       "label": "第 3 个任务槽",
+       "value": "3"
+      }
+     ]
+    },
+    {
+     "path": "activity.huajian.task_priority",
+     "label": "任务执行器",
+     "tooltip": "所有执行器默认关闭；开关只控制花笺模块是否主动执行该任务，拖拽可调整多槽任务的执行顺序",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-act-shihua",
+   "title": "莳花纪闻",
+   "desc": "自动完成莳花纪闻活动。",
+   "category": "activity",
+   "moduleKey": "act_shihua",
+   "fields": [
+    {
+     "path": "activity.shihua.fragment_limit",
+     "label": "残页上限",
+     "tooltip": "花史残页达到此数量后停止活动，0表示不限制",
+     "options": []
+    },
+    {
+     "path": "activity.shihua.auto_buy_gift",
+     "label": "购买礼包",
+     "tooltip": "自动购买活动礼包",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-act-fengcang",
+   "title": "丰仓鱼干",
+   "desc": "自动参与丰仓鱼干活动。",
+   "category": "activity",
+   "moduleKey": "act_fengcang",
+   "fields": [
+    {
+     "path": "activity.fengcang.fast_game",
+     "label": "快速游戏",
+     "tooltip": "开启后使用快速模式玩游戏，速度更快但得分可能更低",
+     "options": []
+    },
+    {
+     "path": "activity.fengcang.show_result",
+     "label": "显示结果",
+     "tooltip": "",
+     "options": []
+    },
+    {
+     "path": "activity.fengcang.fail_restart",
+     "label": "失败重启",
+     "tooltip": "",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-act-qimiao",
+   "title": "奇妙泡泡",
+   "desc": "自动参与奇妙泡泡活动。",
+   "category": "activity",
+   "moduleKey": "act_qimiao",
+   "fields": []
+  },
+  {
+   "id": "mod-act-huaxiang",
+   "title": "花香满园",
+   "desc": "自动参与花香满园活动。",
+   "category": "activity",
+   "moduleKey": "act_huaxiang",
+   "fields": []
+  },
+  {
+   "id": "mod-act-xianghui",
+   "title": "香卉甜糕",
+   "desc": "自动参与香卉甜糕活动。",
+   "category": "activity",
+   "moduleKey": "act_xianghui",
+   "fields": [
+    {
+     "path": "activity.xianghui.auto_play",
+     "label": "自动游戏",
+     "tooltip": "",
+     "options": []
+    },
+    {
+     "path": "activity.xianghui.stamina_collect",
+     "label": "体力领取",
+     "tooltip": "自动领取已完成的每日任务体力（玩游戏前先领取，确保有体力可用）",
+     "options": []
+    },
+    {
+     "path": "activity.xianghui.auto_reward",
+     "label": "自动领奖",
+     "tooltip": "自动领取游戏结算奖励和游戏道具箱（不含任务体力及累计体力宝箱）",
+     "options": []
+    },
+    {
+     "path": "activity.xianghui.auto_progress_box",
+     "label": "累计宝箱",
+     "tooltip": "自动领取活动福利中的累计消耗体力阶段宝箱",
+     "options": []
+    },
+    {
+     "path": "activity.xianghui.game_speed",
+     "label": "游戏速度",
+     "tooltip": "",
+     "options": [
+      {
+       "label": "普通（1体力/次）",
+       "value": "普通"
+      },
+      {
+       "label": "快速（5体力/次）",
+       "value": "快速"
+      },
+      {
+       "label": "高速（10体力/次）",
+       "value": "高速"
+      },
+      {
+       "label": "极速（25体力/次）",
+       "value": "极速"
+      },
+      {
+       "label": "神速（100体力/次）",
+       "value": "神速"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "mod-act-hongbaoyu",
+   "title": "红包雨",
+   "desc": "自动参与红包雨活动。",
+   "category": "activity",
+   "moduleKey": "act_hongbaoyu",
+   "fields": []
+  },
+  {
+   "id": "mod-act-yingxin",
+   "title": "迎新接福",
+   "desc": "自动参与迎新接福活动。",
+   "category": "activity",
+   "moduleKey": "act_yingxin",
+   "fields": []
+  },
+  {
+   "id": "mod-act-weizi",
+   "title": "为紫打call",
+   "desc": "自动参与为紫打call活动。",
+   "category": "activity",
+   "moduleKey": "act_weizi",
+   "fields": []
+  },
+  {
+   "id": "mod-act-yaoqianshu",
+   "title": "摇钱树",
+   "desc": "自动参与摇钱树活动。",
+   "category": "activity",
+   "moduleKey": "act_yaoqianshu",
+   "fields": []
+  },
+  {
+   "id": "mod-act-yuexiao",
+   "title": "元宵灯谜",
+   "desc": "自动参与元宵灯谜活动。",
+   "category": "activity",
+   "moduleKey": "act_yuexiao",
+   "fields": []
+  },
+  {
+   "id": "mod-act-tianyuanqiqi",
+   "title": "田园奇趣",
+   "desc": "自动参与田园奇趣活动。",
+   "category": "activity",
+   "moduleKey": "act_tianyuanqiqi",
+   "fields": [
+    {
+     "path": "activity.tianyuanqiqi.auto_merge",
+     "label": "自动合并",
+     "tooltip": "",
+     "options": []
+    },
+    {
+     "path": "activity.tianyuanqiqi.auto_reward",
+     "label": "自动领奖",
+     "tooltip": "自动处理订单奖励、订单进度奖励和棋盘道具箱，不含累计体力宝箱",
+     "options": []
+    },
+    {
+     "path": "activity.tianyuanqiqi.auto_progress_box",
+     "label": "累计宝箱",
+     "tooltip": "自动领取活动福利中的累计消耗体力阶段宝箱",
+     "options": []
+    },
+    {
+     "path": "activity.tianyuanqiqi.stamina_collect",
+     "label": "体力领取",
+     "tooltip": "",
+     "options": []
+    },
+    {
+     "path": "activity.tianyuanqiqi.game_speed",
+     "label": "游戏倍速",
+     "tooltip": "",
+     "options": [
+      {
+       "label": "1倍速（1体力/次）",
+       "value": "1倍速"
+      },
+      {
+       "label": "2倍速（2体力/次）",
+       "value": "2倍速"
+      },
+      {
+       "label": "3倍速（4体力/次）",
+       "value": "3倍速"
+      },
+      {
+       "label": "4倍速（8体力/次）",
+       "value": "4倍速"
+      },
+      {
+       "label": "5倍速（16体力/次）",
+       "value": "5倍速"
+      },
+      {
+       "label": "6倍速（32体力/次）",
+       "value": "6倍速"
+      }
+     ]
+    },
+    {
+     "path": "activity.tianyuanqiqi.refresh_low_orders",
+     "label": "刷新低价值订单",
+     "tooltip": "",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-act-cyclic-vase",
+   "title": "碎玉成瓶",
+   "desc": "自动完成碎玉成瓶活动。",
+   "category": "activity",
+   "moduleKey": "act_cyclic_vase",
+   "fields": [
+    {
+     "path": "activity.cyclic_vase.auto_buy_gift",
+     "label": "购买礼包",
+     "tooltip": "自动购买活动礼包",
+     "options": []
+    },
+    {
+     "path": "activity.cyclic_vase.auto_shop_exchange",
+     "label": "商店兑换",
+     "tooltip": "自动用瓷韵碎片兑换商店奖励",
+     "options": []
+    }
+   ]
+  },
+  {
+   "id": "mod-act-jycall",
+   "title": "助力家业",
+   "desc": "自动参与助力家业活动。",
+   "category": "activity",
+   "moduleKey": "act_jycall",
+   "fields": []
+  },
+  {
+   "id": "mod-act-celebrity",
+   "title": "荣誉殿",
+   "desc": "自动为荣誉殿登顶玩家点赞，获得当期活动体力奖励。",
+   "category": "activity",
+   "moduleKey": "act_celebrity",
+   "fields": []
+  },
+  {
+   "id": "mod-act-space",
+   "title": "花游太空",
+   "desc": "自动参与花游太空知识问答，查题库答对题目领航天币，并领取累计进度奖励。",
+   "category": "activity",
+   "moduleKey": "act_space",
+   "fields": []
+  }
+ ]
+}

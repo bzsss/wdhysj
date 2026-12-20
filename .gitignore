@@ -1,0 +1,21 @@
+# 凭据与登录数据（绝不入库）
+accs.json
+hdr.txt
+jar.txt
+panel/config.json
+site/data/
+*.db
+*.db-*
+**/data/db/
+
+# 大文件与解包产物
+*.7z
+*.apk
+node_modules/
+
+# 备份与临时
+*.bak-*
+*.bak
+*.log
+*.out
+.DS_Store
