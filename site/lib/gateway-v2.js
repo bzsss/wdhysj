@@ -10,6 +10,8 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const net = require("node:net");
+const { normalizeChannel } = require("./channels");
+const { alipayFullChain } = require("./gateway-alipay");
 
 const HTTP_TIMEOUT_MS = 15000;
 const HTTP_MAX_BYTES = 2 * 1024 * 1024;
@@ -416,11 +418,45 @@ function timeoutPromise(promise, ms, onTimeout, message) {
   ]).finally(() => clearTimeout(timer));
 }
 
+/**
+ * ws index.login 的登录参数：官服（Android 官包）与支付宝渠道（PC 网页版）取值不同。
+ * 官服：osType 2 / Android deviceInfo / version 480.0.27 / area cn / chnId 459
+ * 支付宝：osType 0 / isNative false / pc-web + Windows deviceInfo / appVersion（来自 pack init），
+ *        不带 version/area/chnId（对照 xjskp-sync-multi-next inspect-garden-dryrun.mjs:14878-14895）
+ */
+function buildGsLoginArgs(b, channel) {
+  if (channel === "alipay") {
+    return {
+      aid: b.aid, gsIdx: b.gsIdx, token: b.gsToken,
+      osType: 0, isNative: false, deviceId: "pc-web", isSimulator: 0,
+      deviceInfo: {
+        osType: "Windows", deviceId: "pc-web", isEmulator: 0,
+        osVersion: "Windows 10", brand: "", model: "Windows PC",
+        networkType: "4g", sysLanguage: "zh-CN",
+        screenWidthPx: 2048, screenHeightPx: 1280,
+        deviceType: "PC", appVersion: b.appVersion || "351.0.2",
+      },
+    };
+  }
+  return {
+    aid: b.aid, gsIdx: b.gsIdx, token: b.gsToken,
+    osType: 2, isNative: true, deviceId: b.deviceId, isSimulator: 0,
+    deviceInfo: {
+      osType: "Android", deviceId: b.deviceId, isEmulator: false,
+      osVersion: DEV.os_version, brand: DEV.brand, model: DEV.model,
+      networkType: "wifi", sysLanguage: "zh", screenWidthPx: 1080,
+      screenHeightPx: 1920, deviceType: "Phone", appVersion: "1.3.4",
+    },
+    inviter: {}, version: "480.0.27", area: "cn", chnId: P.CHN_ID,
+  };
+}
+
 class GsSession extends EventEmitter {
   constructor(bundle, log, options = {}) {
     super();
     this.b = normalizeBundle(bundle);
     this.bundle = this.b;
+    this.channel = normalizeChannel(this.b.channel);
     this.log = log;
     this.ws = null;
     this.pending = new Map();
@@ -505,7 +541,10 @@ class GsSession extends EventEmitter {
 
     const host = validateHost(this.b.gsHost);
     const port = positiveInt(this.b.gsPort, "gsPort");
-    const url = `wss://${host}:${port}/?sgid=${encodeURIComponent(this.b.gsIdx)}`;
+    // 支付宝渠道（PC 网页版）的 gs 地址不带 sgid 查询串（对照 xjskp openGameWsSession）
+    const url = this.channel === "alipay"
+      ? `wss://${host}:${port}`
+      : `wss://${host}:${port}/?sgid=${encodeURIComponent(this.b.gsIdx)}`;
     safeLog(this.log, `[gw] ws 连接 ${host}:${port}`);
     const ws = new MiniWS(url, {
       headers: {
@@ -537,17 +576,7 @@ class GsSession extends EventEmitter {
       if (this.closed || this.ws !== ws) throw makeError("GS_SESSION_EXPIRED", "连接已关闭");
       const key = this._requestId();
       const response = this._register(key, WS_LOGIN_TIMEOUT_MS, "index.login");
-      const loginArgs = {
-        aid: this.b.aid, gsIdx: this.b.gsIdx, token: this.b.gsToken,
-        osType: 2, isNative: true, deviceId: this.b.deviceId, isSimulator: 0,
-        deviceInfo: {
-          osType: "Android", deviceId: this.b.deviceId, isEmulator: false,
-          osVersion: DEV.os_version, brand: DEV.brand, model: DEV.model,
-          networkType: "wifi", sysLanguage: "zh", screenWidthPx: 1080,
-          screenHeightPx: 1920, deviceType: "Phone", appVersion: "1.3.4",
-        },
-        inviter: {}, version: "480.0.27", area: "cn", chnId: P.CHN_ID,
-      };
+      const loginArgs = buildGsLoginArgs(this.b, this.channel);
       try { ws.send(P.wsPacket("index.login", loginArgs, null, key)); }
       catch (error) {
         const pending = this.pending.get(key);
@@ -669,7 +698,8 @@ class GsSession extends EventEmitter {
     let response;
     try { response = this._register(key, timeoutMs, op); }
     catch (error) { return Promise.reject(error); }
-    const wireToken = `${this.b.gsToken}|${this.b.gsIdx}`;
+    // 官服业务 token 是 "gsToken|gsIdx"；支付宝渠道（PC 网页版）直接传 gsToken
+    const wireToken = this.channel === "alipay" ? this.b.gsToken : `${this.b.gsToken}|${this.b.gsIdx}`;
     try { this.ws.send(P.wsPacket(op, payload, wireToken, key)); }
     catch (error) {
       const pending = this.pending.get(key);
@@ -771,14 +801,14 @@ async function connectWithSignal(session, connect, signal) {
   }
 }
 
-function attachRelogin(session, account, log, options) {
+function attachRelogin(session, account, log, options, refreshChain = fullChain) {
   const rawConnect = session.connect.bind(session);
   const connect = () => connectWithSignal(session, rawConnect, options.signal);
   session.connect = async function () {
     if (this.closed) throw makeError("GS_SESSION_EXPIRED", "session closed");
     if (this.staleSession) {
       safeLog(log, "[gw] 票据失效，刷新登录票据");
-      applyBundle(this, await fullChain(account, log, this.b, options));
+      applyBundle(this, await refreshChain(account, log, this.b, options));
       this.staleSession = false;
       return connect();
     }
@@ -786,7 +816,7 @@ function attachRelogin(session, account, log, options) {
     catch (error) {
       if (error.code === "GS_RATE_LIMIT" || error.code === "GATEWAY_ABORTED" || this.closed) throw error;
       safeLog(log, `[gw] ws 重连失败（${error.message}），刷新登录票据`);
-      applyBundle(this, await fullChain(account, log, this.b, options));
+      applyBundle(this, await refreshChain(account, log, this.b, options));
       return connect();
     }
   };
@@ -812,14 +842,18 @@ async function createGateway({ account, log = () => {}, bundle, watchDir, signal
   if (signal?.aborted) throw makeError("GATEWAY_ABORTED", "网关启动已取消", signal.reason);
   let current = isRecord(bundle) ? { ...bundle } : {};
   const options = { signal };
+  // 渠道分派：官服走原 v5 全链；支付宝渠道走 webgw→yxt→game/login→gw 链
+  const channel = normalizeChannel(account && account.channel);
+  const refreshChain = channel === "alipay" ? alipayFullChain : fullChain;
+  const useWatch = channel === "official";
 
   // A historical capture must never replace a usable database ticket.
   // Only incomplete caches need watch data before their first connection.
-  if (!isCompleteTicket(current)) current = watchTicketCandidate(current, watchDir) || current;
+  if (useWatch && !isCompleteTicket(current)) current = watchTicketCandidate(current, watchDir) || current;
   let refreshed = false;
   if (!isCompleteTicket(current)) {
     safeLog(log, "[gw] 缓存票据不完整，刷新登录票据");
-    current = await fullChain(account, log, current, options);
+    current = await refreshChain(account, log, current, options);
     refreshed = true;
   }
   const session = new GsSession(current, log);
@@ -833,7 +867,7 @@ async function createGateway({ account, log = () => {}, bundle, watchDir, signal
       let recovered = false;
       // Re-read only after cache failure so captures updated during the
       // initial attempt remain available as same-account fallback candidates.
-      const candidate = watchTicketCandidate(session.b, watchDir);
+      const candidate = useWatch ? watchTicketCandidate(session.b, watchDir) : null;
       if (candidate && candidate.gsToken !== session.b.gsToken) {
         safeLog(log, "[gw] 缓存连接失败，尝试同账号抓包候选票据");
         applyBundle(session, candidate);
@@ -846,11 +880,11 @@ async function createGateway({ account, log = () => {}, bundle, watchDir, signal
       if (!recovered) {
         if (refreshed) throw lastError;
         safeLog(log, `[gw] ws 登录失败（${lastError.message}），刷新登录票据`);
-        applyBundle(session, await fullChain(account, log, session.b, options));
+        applyBundle(session, await refreshChain(account, log, session.b, options));
         await connect();
       }
     }
-    return attachRelogin(session, account, log, options);
+    return attachRelogin(session, account, log, options, refreshChain);
   } catch (error) {
     session.close();
     throw error;
@@ -922,5 +956,6 @@ function readLatestTokens(dir) {
 
 module.exports = {
   createGateway, fullChain, readLatestTokens, GsSession, DEV,
+  buildGsLoginArgs,
   SESSION_EXPIRED_RE, RATE_LIMIT_CODES, RATE_LIMIT_OP_COOLDOWN, rateLimitError,
 };

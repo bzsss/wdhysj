@@ -18,6 +18,8 @@
 const { q, now, listRunsOfUser } = require("../lib/db");
 const AC = require("../lib/accountconfig");
 const businessstats = require("../lib/businessstats");
+const channels = require("../lib/channels");
+const alipay = require("../lib/alipay");
 
 /* ------------------------------------------------------------ 一键预设 */
 
@@ -114,6 +116,7 @@ function buildTools({ sched = null, overviewData, activitiesData }) {
           todayTotals: d.todayTotals,
           accounts: d.accounts.map((a) => ({
             id: a.id, gameUser: a.gameUser, nick: a.nick, server: a.server,
+            channel: a.channel, channelLabel: a.channelLabel,
             status: a.status, running: !!a.run, sessionReady: a.sessionReady,
             autoStart: a.autoStart, lastError: a.lastError,
             modules: a.modules, land: a.land, today: a.today,
@@ -244,6 +247,50 @@ function buildTools({ sched = null, overviewData, activitiesData }) {
           out.summary = RC.listForAccount(a.id).summary;
         }
         return out;
+      },
+    },
+    {
+      name: "garden_alipay_har",
+      description: "解析支付宝渠道浏览器 HAR（或已解析的 5 个凭据字段）并写入本机：新建支付宝渠道账号，或给已有账号更新凭据。AI 客户端可先读取本地 .har 文件再把全文传进来；dry_run=true 只解析不落库。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          har: { type: "string", description: "浏览器导出的 HAR 文件全文（JSON 文本），或 KEY=VALUE / Cookie / Header 文本" },
+          credentials: { type: "object", description: "已解析好凭据时可直接传：{CTOKEN,PC_USER_ID,PC_TOKEN,BABI_TOKEN,OPEN_ID}" },
+          account: { type: "string", description: "已有账号 id / 备注名 / gameUser（提供则更新该支付宝账号凭据，否则新建账号）" },
+          label: { type: "string", description: "新建账号备注名（可选）" },
+          dry_run: { type: "boolean", description: "true = 只解析返回，不写库" },
+        },
+      },
+      run: ({ har, credentials, account, label, dry_run } = {}) => {
+        const parsed = alipay.parseAlipayInput({ har, credentials });
+        const summary = {
+          complete: parsed.complete,
+          missing: parsed.missing,
+          credentials: channels.maskCredentials(parsed.credentials),
+          entries: parsed.entries,
+        };
+        if (dry_run) return { dryRun: true, ...summary };
+        if (!parsed.complete) throw new Error(`支付宝凭据不完整，缺少：${parsed.missing.join("、")}`);
+        const u = operatorUser();
+        if (account != null && account !== "") {
+          const a = findAccount(u, account);
+          if (channels.normalizeChannel(a.channel) !== "alipay") {
+            throw new Error(`账号 ${a.game_user} 不是支付宝渠道账号（当前渠道 ${a.channel}）`);
+          }
+          alipay.updateAlipayCredentials(a, parsed.credentials);
+          return {
+            updated: true,
+            account: { id: a.id, label: a.label, gameUser: a.game_user, channel: "alipay" },
+            ...summary,
+          };
+        }
+        const r = alipay.createAlipayAccount(u.id, { label, credentials: parsed.credentials });
+        return {
+          created: r.created,
+          account: { id: r.account.id, label: r.account.label, gameUser: r.account.game_user, channel: "alipay" },
+          ...summary,
+        };
       },
     },
     {

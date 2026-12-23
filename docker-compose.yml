@@ -1,0 +1,29 @@
+# 我的花园世界 · 挂机托管 —— Docker Compose 部署
+#   docker compose up -d --build
+#   浏览器打开 http://127.0.0.1:8088/  （首次启动自动建管理员 admin / ADMIN_PASS，默认 admin）
+#
+# 数据：命名卷 garden-data 挂在 /app/data（SQLite、日志、MCP 令牌、.419g-openid 等）。
+# 备份：docker run --rm -v wdhysj_garden-data:/data -v "$PWD":/backup alpine tar czf /backup/garden-data.tgz -C /data .
+services:
+  garden:
+    build: .
+    image: wdhysj-garden:2.1.0
+    container_name: wdhysj-garden
+    restart: unless-stopped
+    ports:
+      # 只绑本机（AI 客户端 / MCP 也在本机调用）；要让局域网访问改成 "8088:8088"
+      - "127.0.0.1:8088:8088"
+    environment:
+      TZ: Asia/Shanghai
+      HOST: 0.0.0.0
+      PORT: "8088"
+      GARDEN_V2_SCHEDULER: "1"
+      # 首次启动创建的管理员 admin 的密码（不设置时默认 admin，登录后请立刻在控制台修改）
+      ADMIN_PASS: ${ADMIN_PASS:-admin}
+      # 兑换码自动收集：1=开启（默认），0=只用手动导入的本地码表
+      REDEEM_COLLECT: "1"
+    volumes:
+      - garden-data:/app/data
+
+volumes:
+  garden-data:

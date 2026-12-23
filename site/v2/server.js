@@ -44,7 +44,8 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || "127.0.0.1"}`);
   const p = url.pathname;
   try {
-    if (p === "/mcp" && req.method === "POST") return await handleMcp(req, res, readJson);
+    // MCP 客户端（AI）可能直接把整份 HAR 文本传给 garden_alipay_har —— 放宽到 16MB
+    if (p === "/mcp" && req.method === "POST") return await handleMcp(req, res, (r) => readJson(r, 16 << 20));
     if (p.startsWith("/api/v2/")) {
       if (await router.handle(req, res, url)) return;
       throw new ApiError(404, "NOT_FOUND", "no route");

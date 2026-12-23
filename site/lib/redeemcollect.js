@@ -41,6 +41,36 @@ function isLiveWindow(now = Date.now()) {
   return h >= 19 && h <= 22;
 }
 
+/* ---------------- 渠道标注（码表 channel 与账号渠道对应） ---------------- */
+
+/** 419g platformtitle（全渠道 / 支付宝服 / 抖音服 …）→ 码渠道 */
+function platformTitleToChannel(title) {
+  const t = String(title || "");
+  if (!t || /全渠道/.test(t)) return "all";
+  if (/支付宝/.test(t)) return "alipay";
+  if (/抖音/.test(t)) return "douyin";
+  if (/微信|官服|官方/.test(t)) return "official";
+  return "all";
+}
+
+/** 帖子标题（如「21点抖音礼包」「支付宝专享」）→ 码渠道 */
+function titleToChannel(title) {
+  const t = String(title || "");
+  if (/支付宝/.test(t)) return "alipay";
+  if (/抖音/.test(t)) return "douyin";
+  if (/微信|官服|官方/.test(t)) return "official";
+  return "all";
+}
+
+/**
+ * 允许收的码渠道集合。channels 是账号池需要的渠道（official / alipay / douyin），
+ * 未传时按 ["official"] 处理：收 全渠道 + 官服，过滤支付宝/抖音专属码（原有行为）。
+ */
+function allowedCodeChannels(channels) {
+  const list = Array.isArray(channels) && channels.length ? channels : ["official"];
+  return new Set(["all", ...list]);
+}
+
 /** 从官方帖子 HTML/文本中提取兑换码。只认「兑换码：XXX」明确标注，避免误抓正文。 */
 function parseCodesFromText(text) {
   const out = [];
@@ -98,7 +128,7 @@ function parseMiniProgramPosts(posts, mid, nowMs = Date.now()) {
     if (kind === "weekly" && ageMs > 7 * 24 * 3600 * 1000) continue;
     if (kind === "unknown" && ageMs > 30 * 24 * 3600 * 1000) continue;
     seen.add(code);
-    out.push({ code, kind, source: "miniprogram", created_at: new Date(modifiedMs).toISOString() });
+    out.push({ code, kind, source: "miniprogram", channel: titleToChannel(p.title), created_at: new Date(modifiedMs).toISOString() });
   }
   return out;
 }
@@ -179,12 +209,15 @@ function windowStartMs(text, nowMs, title = "", overdueMs = null) {
  * 抖音服/支付宝服专属码对微信账号回 331 不属于本区服，默认只收全渠道
  * （REDEEM_419G_ALL_PLATFORMS=1 收全部）；过期时刻用源站 overdue_time。
  */
-function parse419Items(list, nowMs = Date.now()) {
+function parse419Items(list, nowMs = Date.now(), options = {}) {
+  const allowed = allowedCodeChannels(options.channels);
   const byCode = new Map();
   for (const it of Array.isArray(list) ? list : []) {
     const code = String(it && it.code || "").trim();
     if (!/^[一-鿿A-Za-z0-9]{4,16}$/.test(code)) continue;
-    if (process.env.REDEEM_419G_ALL_PLATFORMS !== "1" && it.platformtitle && it.platformtitle !== "全渠道") continue;
+    // 平台过滤：默认只收「全渠道」+ 账号池需要的渠道（如 alipay）；REDEEM_419G_ALL_PLATFORMS=1 收全部
+    const platformChannel = platformTitleToChannel(it.platformtitle);
+    if (process.env.REDEEM_419G_ALL_PLATFORMS !== "1" && !allowed.has(platformChannel)) continue;
     const overdueMs = Number(it.overdue_time) > 0 ? Number(it.overdue_time) * 1000 : null;
     if (Number(it.overdue) === 1 && overdueMs && overdueMs <= nowMs) continue; // 源站标注已过期
     if (classify419Item(it) === "hourly") {
@@ -204,6 +237,7 @@ function parse419Items(list, nowMs = Date.now()) {
       return {
         code: String(it.code).trim(),
         kind,
+        channel: platformTitleToChannel(it.platformtitle),
         source: "419g",
         // 小时码条目常提前数小时预置，入库时间取时段起始，避免按预置时间算过期
         created_at: new Date(ws && ws > createdMs ? ws : createdMs).toISOString(),
@@ -222,7 +256,7 @@ function read419Openid() {
   } catch { return null; }
 }
 
-async function fetch419Codes({ timeoutMs = 15000, nowMs = Date.now(), openid = undefined } = {}) {
+async function fetch419Codes({ timeoutMs = 15000, nowMs = Date.now(), openid = undefined, channels = null } = {}) {
   const entries = [];
   const errors = [];
   if (process.env.REDEEM_419G === "0") return { entries, errors };
@@ -242,7 +276,7 @@ async function fetch419Codes({ timeoutMs = 15000, nowMs = Date.now(), openid = u
     });
     if (!resp.ok) { clearTimeout(t); errors.push(`419g HTTP ${resp.status}`); return { entries, errors }; }
     const json = await resp.json().finally(() => clearTimeout(t));
-    entries.push(...parse419Items(json && json.data && json.data.list, nowMs));
+    entries.push(...parse419Items(json && json.data && json.data.list, nowMs, { channels }));
   } catch (e) {
     errors.push(`419g ${e.message}`);
   }
@@ -291,10 +325,12 @@ function hourlyGraceExpiryMs(createdMs) {
 }
 
 /**
- * 解析 nixi 列表 → [{code,kind,source,created_at,expires_at}]。
+ * 解析 nixi 列表 → [{code,kind,channel,source,created_at,expires_at}]。
+ * channel 由请求的 channel 参数决定（official / alipay / douyin），默认 official。
  * 过滤：is_active!=1、已过有效过期点、时段窗未开始的预置小时码（防提前试兑烧次数）。
  */
-function parseNixiItems(list, nowMs = Date.now()) {
+function parseNixiItems(list, nowMs = Date.now(), options = {}) {
+  const channel = ["official", "alipay", "douyin"].includes(options.channel) ? options.channel : "official";
   const out = [];
   const seen = new Set();
   for (const it of Array.isArray(list) ? list : []) {
@@ -315,7 +351,7 @@ function parseNixiItems(list, nowMs = Date.now()) {
     }
     seen.add(code);
     out.push({
-      code, kind, source: "nixi",
+      code, kind, channel, source: "nixi",
       created_at: new Date(createdMs).toISOString(),
       expires_at: expiresAt,
     });
@@ -327,9 +363,12 @@ async function fetchNixiCodes({ timeoutMs = 15000, nowMs = Date.now(), channels 
   const entries = [];
   const errors = [];
   if (process.env.REDEEM_NIXI === "0") return { entries, errors };
-  // 默认只收 official（全渠道）；alipay/douyin 专属码对微信账号回 331 不试
-  const chans = channels || (process.env.REDEEM_NIXI_ALL_CHANNELS === "1"
-    ? ["official", "alipay", "douyin"] : ["official"]);
+  // 渠道定向：channels 传自账号池（官服 / 支付宝）；环境变量 REDEEM_NIXI_ALL_CHANNELS=1 仍可强制全渠道
+  const NIXI_CHANNELS = ["official", "alipay", "douyin"];
+  const wanted = Array.isArray(channels) ? channels.filter((c) => NIXI_CHANNELS.includes(c)) : [];
+  const chans = wanted.length
+    ? wanted
+    : (process.env.REDEEM_NIXI_ALL_CHANNELS === "1" ? NIXI_CHANNELS : ["official"]);
   const throttleMs = isLiveWindow(nowMs) ? 60 * 1000 : 30 * 60 * 1000;
   if (nowMs - nixiLastFetch < throttleMs) return { entries, errors };
   nixiLastFetch = nowMs;
@@ -344,7 +383,7 @@ async function fetchNixiCodes({ timeoutMs = 15000, nowMs = Date.now(), channels 
       });
       if (!resp.ok) { clearTimeout(t); errors.push(`nixi ${ch} HTTP ${resp.status}`); continue; }
       const json = await resp.json().finally(() => clearTimeout(t));
-      for (const e of parseNixiItems(json, nowMs)) {
+      for (const e of parseNixiItems(json, nowMs, { channel: ch })) {
         if (!seen.has(e.code)) { seen.add(e.code); entries.push(e); }
       }
     } catch (e) {
@@ -354,7 +393,7 @@ async function fetchNixiCodes({ timeoutMs = 15000, nowMs = Date.now(), channels 
   return { entries, errors };
 }
 
-async function fetchOfficialCodes({ timeoutMs = 15000, pages = OFFICIAL_PAGES, forumPages = FORUM_PAGES } = {}) {
+async function fetchOfficialCodes({ timeoutMs = 15000, pages = OFFICIAL_PAGES, forumPages = FORUM_PAGES, channels = null } = {}) {
   const found = [];
   const hourly = [];
   const errors = [];
@@ -384,9 +423,9 @@ async function fetchOfficialCodes({ timeoutMs = 15000, pages = OFFICIAL_PAGES, f
   }
   const mini = await fetchMiniProgramCodes({ timeoutMs });
   errors.push(...mini.errors);
-  const g419 = await fetch419Codes({ timeoutMs });
+  const g419 = await fetch419Codes({ timeoutMs, channels });
   errors.push(...g419.errors);
-  const nixi = await fetchNixiCodes({ timeoutMs });
+  const nixi = await fetchNixiCodes({ timeoutMs, channels });
   errors.push(...nixi.errors);
   return { codes: found, hourlyCodes: hourly, entries: [...g419.entries, ...nixi.entries, ...mini.entries], errors };
 }
@@ -396,4 +435,5 @@ module.exports = {
   MINIPROGRAM_MIDS, classifyMiniTitle, parseMiniProgramPosts, fetchMiniProgramCodes,
   classify419Item, parse419Items, fetch419Codes,
   classifyNixiItem, parseNixiItems, fetchNixiCodes,
+  platformTitleToChannel, titleToChannel, allowedCodeChannels,
 };

@@ -14,6 +14,8 @@ const engine = require("./lib/engine");
 const sched = require("./lib/scheduler");
 const routes2 = require("./lib/routes2");
 const routes2admin = require("./lib/routes2admin");
+const channels = require("./lib/channels");
+const alipay = require("./lib/alipay");
 
 const PORT = Number(process.env.PORT ?? 8088);
 // 默认监听全部网卡，同局域网其它机器可直接用 http://<本机内网IP>:8088 访问。
@@ -42,12 +44,12 @@ const send = (res, code, obj, headers = {}) => {
   res.end(body);
 };
 
-async function readJson(req) {
+async function readJson(req, maxBytes = 1 << 20) {
   const chunks = [];
   let size = 0;
   for await (const c of req) {
     size += c.length;
-    if (size > 1 << 20) throw new HttpError(413, "请求体过大");
+    if (size > maxBytes) throw new HttpError(413, "请求体过大");
     chunks.push(c);
   }
   if (!chunks.length) return {};
@@ -220,27 +222,47 @@ const server = http.createServer(async (req, res) => {
     if (p === "/api/accounts" && req.method === "GET") {
       const u = requireUser(req);
       const globalDefault = getSetting("default_modules", '["lazySync","heart"]');
-      const rows = q.accountsOf.all(u.id).map((a) => ({
-        id: a.id,
-        label: a.label,
-        gameUser: a.game_user,
-        channel: a.channel,
-        server: a.server_index,
-        status: a.status,
-        lastError: a.last_error,
-        createdAt: a.created_at,
-        hasBundle: !!a.token_bundle,
-        autoStart: !!a.auto_start,
-        accountModules: engine.parseModuleIds(a.module_ids),
-        effectiveModules: engine.effectiveModulesOf(a, globalDefault),
-        activeRun: q.activeRunOfAccount.get(a.id)?.id ?? null,
-      }));
+      const rows = q.accountsOf.all(u.id).map((a) => {
+        const channel = channels.normalizeChannel(a.channel);
+        return {
+          id: a.id,
+          label: a.label,
+          gameUser: a.game_user,
+          channel,
+          channelLabel: channels.channelLabel(channel),
+          alipay: channel === "alipay" ? alipay.alipayCredsView(a) : null,
+          server: a.server_index,
+          status: a.status,
+          lastError: a.last_error,
+          createdAt: a.created_at,
+          hasBundle: !!a.token_bundle,
+          autoStart: !!a.auto_start,
+          accountModules: engine.parseModuleIds(a.module_ids),
+          effectiveModules: engine.effectiveModulesOf(a, globalDefault),
+          activeRun: q.activeRunOfAccount.get(a.id)?.id ?? null,
+        };
+      });
       return send(res, 200, { accounts: rows });
     }
 
     if (p === "/api/accounts" && req.method === "POST") {
       const u = requireUser(req);
-      const { label, gameUser, gamePass, serverIndex, bundle } = await readJson(req);
+      const body = await readJson(req, 16 << 20);
+      // 支付宝渠道：凭据是 5 个网页登录态字段（无账号密码），HAR 文件内容可放 body.har
+      if (channels.normalizeChannel(body.channel) === "alipay") {
+        const parsed = alipay.parseAlipayInput({ har: body.har, credentials: body.alipay || body.credentials });
+        if (!parsed.complete) {
+          throw new HttpError(400, `支付宝凭据不完整，缺少：${parsed.missing.join("、")}；可上传 HAR 文件自动解析`);
+        }
+        const r = alipay.createAlipayAccount(u.id, {
+          label: body.label, credentials: parsed.credentials, serverIndex: body.serverIndex,
+        });
+        return send(res, 200, {
+          account: { id: r.account.id, gameUser: r.account.game_user, channel: "alipay", status: "idle", hasBundle: false },
+          probe: r.created ? "支付宝渠道账号已创建；启动托管时走支付宝登录链验证" : "该 OPEN_ID 账号已存在，已更新其支付宝凭据",
+        });
+      }
+      const { label, gameUser, gamePass, serverIndex, bundle } = body;
       if (!gameUser || !gamePass) throw new HttpError(400, "游戏账号和密码必填");
 
       // 软探测：v2（weichatapp）登录成功更好；失败不阻断——
@@ -265,16 +287,50 @@ const server = http.createServer(async (req, res) => {
           String(label || gameUser),
           String(gameUser),
           String(gamePass),
-          "weichatapp",
+          "official",
           serverIndex == null || serverIndex === "" ? null : Number(serverIndex),
           now()
         ).lastInsertRowid
       );
       if (bundleStr) q.setAccountBundle.run(bundleStr, id);
       return send(res, 200, {
-        account: { id, gameUser, status: "idle", hasBundle: !!bundleStr },
+        account: { id, gameUser, channel: "official", status: "idle", hasBundle: !!bundleStr },
         probe: probeNote,
       });
+    }
+
+    /* 支付宝渠道：HAR 解析（返回 5 个凭据字段，供前端自动填充） */
+    if (p === "/api/alipay/har" && req.method === "POST") {
+      requireUser(req);
+      const body = await readJson(req, 16 << 20);
+      const raw = body.har != null ? body.har : body.content;
+      if (raw == null || !String(raw).trim()) throw new HttpError(400, "请上传 HAR 文件内容（JSON 文本）");
+      const parsed = channels.parseHar(raw);
+      if (!parsed.ok) throw new HttpError(400, parsed.error || "HAR 解析失败");
+      return send(res, 200, {
+        channel: parsed.channel,
+        entries: parsed.entries,
+        matchedEntries: parsed.matchedEntries,
+        credentials: parsed.credentials,
+        missing: parsed.missing,
+        complete: parsed.complete,
+      });
+    }
+
+    /* 支付宝渠道：更新已有账号凭据（重新上传 HAR 或 5 字段） */
+    if ((m = p.match(/^\/api\/accounts\/(\d+)\/alipay-creds$/)) && req.method === "PUT") {
+      const u = requireUser(req);
+      const a = q.accountById.get(Number(m[1]));
+      if (!a || (a.user_id !== u.id && u.role !== "admin")) throw new HttpError(404, "账号不存在");
+      if (channels.normalizeChannel(a.channel) !== "alipay") throw new HttpError(400, "该账号不是支付宝渠道账号");
+      const body = await readJson(req, 16 << 20);
+      const parsed = alipay.parseAlipayInput({
+        har: body.har != null ? body.har : body.content,
+        credentials: body.alipay || body.credentials,
+      });
+      if (!parsed.complete) throw new HttpError(400, `支付宝凭据不完整，缺少：${parsed.missing.join("、")}`);
+      alipay.updateAlipayCredentials(a, parsed.credentials);
+      return send(res, 200, { account: { id: a.id, channel: "alipay" }, updated: true });
     }
 
     if ((m = p.match(/^\/api\/accounts\/(\d+)$/)) && req.method === "DELETE") {

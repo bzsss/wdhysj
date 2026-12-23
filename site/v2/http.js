@@ -34,12 +34,18 @@ function sendJson(res, status, obj, headers = {}) {
 }
 const ok = (res, data, headers) => sendJson(res, 200, { ok: true, data }, headers);
 
-async function readJson(req) {
+/**
+ * 读 JSON 请求体。默认 1MB；HAR 上传/MCP 传 HAR 文本等大包路由调用时传更大上限。
+ */
+async function readJson(req, maxBytes = 1 << 20) {
   const chunks = [];
   let size = 0;
   for await (const c of req) {
     size += c.length;
-    if (size > 1 << 20) throw new ApiError(413, "TOO_LARGE", "请求体过大");
+    if (size > maxBytes) {
+      const mb = Math.round((maxBytes / (1 << 20)) * 10) / 10;
+      throw new ApiError(413, "TOO_LARGE", `请求体过大（上限 ${mb}MB）`);
+    }
     chunks.push(c);
   }
   if (!chunks.length) return {};
@@ -90,7 +96,7 @@ class Router {
       const ctx = {
         req, res, url, params,
         query: url.searchParams,
-        body: () => readJson(req),
+        body: (maxBytes) => readJson(req, maxBytes),
       };
       await r.handler(ctx);
       return true;

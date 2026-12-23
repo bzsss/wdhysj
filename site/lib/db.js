@@ -195,6 +195,11 @@ try {
   if (!cols.some((c) => c.name === "auto_start")) {
     db.exec("ALTER TABLE accounts ADD COLUMN auto_start INTEGER NOT NULL DEFAULT 0");
   }
+  // 支付宝渠道凭据（JSON：CTOKEN / PC_USER_ID / PC_TOKEN / BABI_TOKEN / OPEN_ID）。
+  // 官服账号为空；支付宝账号没有账号密码，登录只认这 5 个字段（见 lib/channels.js）。
+  if (!cols.some((c) => c.name === "alipay_creds")) {
+    db.exec("ALTER TABLE accounts ADD COLUMN alipay_creds TEXT");
+  }
 }
 
 const now = () => Date.now();
@@ -251,6 +256,8 @@ const q = {
   setAccountStatus: db.prepare("UPDATE accounts SET status = ?, last_error = ? WHERE id = ?"),
   setAccountNick: db.prepare("UPDATE accounts SET game_nick = ? WHERE id = ?"),
   setAccountServer: db.prepare("UPDATE accounts SET server_index = ? WHERE id = ?"),
+  setAccountAlipayCreds: db.prepare("UPDATE accounts SET alipay_creds = ? WHERE id = ?"),
+  accountByGameUser: db.prepare("SELECT * FROM accounts WHERE user_id = ? AND game_user = ?"),
   setAccountBundle: db.prepare("UPDATE accounts SET token_bundle = ? WHERE id = ?"),
   setAccountModules: db.prepare("UPDATE accounts SET module_ids = ? WHERE id = ?"),
   setAccountAutoStart: db.prepare("UPDATE accounts SET auto_start = ? WHERE id = ?"),
