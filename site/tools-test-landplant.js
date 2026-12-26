@@ -56,7 +56,7 @@ function emptyLands(n) {
 }
 
 const BAG = { 23001: 50, 23002: 30, 23003: 80, 23004: 10 }; // 23004 故意不在培育表里
-const CULT = { "0": { 23001: { status: 2 }, 23002: { status: 2 }, 23003: { status: 2 } } };
+const CULT = { "0": { 23001: { "1": 23001, "4": 2 }, 23002: { "1": 23002, "4": 2 }, 23003: { "1": 23003, "4": 2 } } };
 
 function baseConf(over) {
   return Object.assign({

@@ -71,6 +71,7 @@ function accountView(a, sched) {
   let land = null;
   let resource = null;
   let videoDouble = null;
+  let warehouse = null;
   if (live) {
     try {
       const { decodeAll } = require("../lib/modulestate");
@@ -92,6 +93,13 @@ function accountView(a, sched) {
           active: !!views.videoDouble.active,
           endAt: Number(views.videoDouble.endAt) || 0,
           remainMs: Math.max(0, Number(views.videoDouble.remainMs) || 0),
+        };
+      }
+      if (Array.isArray(views.warehouse) && views.warehouse.length) {
+        // 只带数量最多的 30 种，总览折叠区展示用，不撑大 SSE 快照
+        warehouse = {
+          totalKinds: views.warehouse.length,
+          items: [...views.warehouse].sort((x, y) => y.count - x.count).slice(0, 30),
         };
       }
     } catch { /* 解码失败不阻断总览 */ }
@@ -127,6 +135,7 @@ function accountView(a, sched) {
     todayOrders: {
       customer: Number(customerToday?.day || 0),
     },
+    warehouse,
     today: stats.items
       .filter((i) => i.day !== 0)
       .map((i) => ({ key: i.key, label: i.label, day: i.day })),
@@ -556,6 +565,12 @@ function buildRouter({ sched = null } = {}) {
     ok(ctx.res, require("../lib/redeemcodes").syncState());
   });
 
+  /* 本地素材图标映射（无素材时 available=false，前端纯文字降级） */
+  r.get("/api/v2/icons", (ctx) => {
+    requireUser(ctx);
+    ok(ctx.res, require("../lib/icons").iconMap());
+  });
+
   /* 活动 */
   r.get("/api/v2/activities", (ctx) => {
     requireUser(ctx);
@@ -611,6 +626,8 @@ function buildRouter({ sched = null } = {}) {
       throw new ApiError(502, "UPDATE_FAILED", `更新游戏数据失败：${e instanceof Error ? e.message : String(e)}`);
     }
   });
+  /* 报表页（只读数据视图：简报/收益/土地仓库/健康/日历/兑换分析/种植参考） */
+  require("./insights").registerInsights(r, { sched, requireUser, ownedAccount, ok, clampInt });
 
   return r;
 }

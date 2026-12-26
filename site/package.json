@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node v2/server.js",
     "start:v1": "node server.js",
-    "test": "node tools-test-v2-api.js && node tools-test-modules2-regressions.js && node tools-test-modules3-regressions.js && node tools-test-redeem-expiry.js && node tools-test-redeem-nixi.js && node tools-test-redeem-419g.js && node tools-test-redeem-miniprogram.js && node tools-test-worldchat.js && node tools-test-runstate.js && node tools-test-actprobe.js && node tools-test-runtime-v2.js && node tools-test-flowerbattle-elim.js && node tools-test-alipay-channel.js && node tools-test-alipay-gift.js && node tools-test-landplant.js && node tools-test-fixes-11.js && node tools-test-monitor-orders.js && node tools-test-config-editors.js"
+    "test": "node tools-test-v2-api.js && node tools-test-modules2-regressions.js && node tools-test-modules3-regressions.js && node tools-test-redeem-expiry.js && node tools-test-redeem-nixi.js && node tools-test-redeem-419g.js && node tools-test-redeem-miniprogram.js && node tools-test-worldchat.js && node tools-test-runstate.js && node tools-test-actprobe.js && node tools-test-runtime-v2.js && node tools-test-flowerbattle-elim.js && node tools-test-switch-ui.js && node tools-test-icons.js && node tools-test-insights.js && node tools-test-alipay-channel.js && node tools-test-alipay-gift.js && node tools-test-landplant.js && node tools-test-fixes-11.js && node tools-test-monitor-orders.js && node tools-test-config-editors.js"
   },
   "engines": {
     "node": ">=22.19.0"

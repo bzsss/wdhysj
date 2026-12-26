@@ -90,7 +90,8 @@ const baseCtx = (session, cfg, logs) => ({
 
     const video = await runCase({ "0": { "6": { "0": [[23011, 1]], "4": 1, "6": 0 } } }, { 23011: 5 });
     assert.equal(video.calls.filter((c) => c.op === "orderFlower.finishSatinOrder").length, 0);
-    assert.ok(video.logs.some((l) => /视频订单跳过/.test(l)));
+    // 合并上游 2c2a871e 后：视频单改走 share19（每日 5 次，不耗花），不再只是跳过
+    assert.equal(video.calls.filter((c) => c.op === "usr.share" && c.body.shareId === 19).length, 1, "视频单应走 share19");
 
     const cd = await runCase({ "0": { "6": { "0": [[23011, 1]], "4": 0, "6": Date.now() + 600000 } } }, { 23011: 5 });
     assert.equal(cd.calls.filter((c) => c.op === "orderFlower.finishSatinOrder").length, 0);

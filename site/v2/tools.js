@@ -23,14 +23,14 @@ const alipay = require("../lib/alipay");
 
 /* ------------------------------------------------------------ 一键预设 */
 
-const ALL_MODULE_KEYS = ["daily_task","weekly_task","road_grow","main_task","story_main","flower_bounty","mail","video_double","benefit_box","share_reward","first_craft_share","anti_fraud_qa","daily_sign","material_refining","bag_use","redeem_code","random_event","water_bucket","free_water","elf_secret","flower_secret","pearl","shop_giftbag","vip_shop","zoo","friend_accept","land","cultivate","friend_steal","flower_elves","flower_art","flower_market","resident_orders","satin_orders","decorate_orders","customer_orders","court_order","team_orders","peddler","guild_land","guild_build","guild_race","guild_share","guild_shop","guild_touch","guild_redpack","guild_forest","act_yule","act_huayang","act_cabinet","act_silk_flower","act_huajian","act_shihua","act_fengcang","act_qimiao","act_huaxiang","act_xianghui","act_hongbaoyu","act_yingxin","act_weizi","act_yaoqianshu","act_yuexiao","act_tianyuanqiqi","act_cyclic_vase","act_jycall","act_celebrity","act_space","album","shop_cultivate","auto_makeup_sign","alipay_gift"];
-/* 任何预设都不开启：商店购买 / 续投 / 消耗材料 / 补签 */
-const PRESET_NEVER_ON = ["shop_giftbag", "vip_shop", "guild_shop", "peddler", "shop_cultivate", "material_refining", "bag_use", "auto_makeup_sign"];
+const ALL_MODULE_KEYS = ["daily_task","weekly_task","road_grow","main_task","story_main","flower_bounty","mail","video_double","benefit_box","share_reward","first_craft_share","anti_fraud_qa","daily_sign","material_refining","bag_use","redeem_code","random_event","water_bucket","free_water","elf_secret","flower_secret","pearl","shop_giftbag","vip_shop","zoo","friend_accept","land","cultivate","friend_steal","flower_elves","flower_art","flower_market","resident_orders","satin_orders","decorate_orders","customer_orders","court_order","team_orders","peddler","guild_land","guild_build","guild_race","guild_share","guild_shop","guild_touch","guild_redpack","guild_forest","act_yule","act_huayang","act_cabinet","act_silk_flower","act_huajian","act_shihua","act_fengcang","act_qimiao","act_huaxiang","act_xianghui","act_hongbaoyu","act_yingxin","act_weizi","act_yaoqianshu","act_yuexiao","act_tianyuanqiqi","act_cyclic_vase","act_jycall","act_celebrity","act_space","album","shop_cultivate","auto_makeup_sign","bestie","alipay_gift"];
+/* 任何预设都不开启：商店购买 / 续投 / 消耗材料 / 补签（共 6 个，全自动开 66/72） */
+const PRESET_NEVER_ON = ["vip_shop", "guild_shop", "peddler", "shop_cultivate", "material_refining", "bag_use"];
 const PRESETS = {
   full: {
     label: "🌕 全自动",
     on: ALL_MODULE_KEYS.filter((k) => !PRESET_NEVER_ON.includes(k)),
-    desc: "日常、种植、订单、社交·公会、宠物、活动等常用模块全开；商店/消耗/补签不开，付费开关强制关、元宝上限清零。",
+    desc: "日常、种植、订单、社交·公会、宠物、活动等常用模块全开（66/72）；VIP/公会商店、续投、材料炼化、背包消耗不开，付费开关强制关、元宝上限清零。",
   },
   planting: {
     label: "🌱 只种花",
@@ -49,9 +49,11 @@ const PAID_BOOL_PATHS = [
   "land_plant.use_speed_card", "cultivate.yuanbao_speedup", "cultivate.yuanbao_buy_material",
   "friend_steal.buy_attempts", "flower_market.auto_unlock_shelf", "flower_art.auto_unlock_rack",
   "flower_elves.auto_unlock_place", "guild.share_auto_unlock", "guild.race_auto_buy_task",
-  "guild.race_use_speed_card", "guild.land_auto_unlock", "guild.shop_auto_unlock",
+  "guild.race_use_speed_card", "guild.land_auto_unlock", "guild.shop_auto_unlock", "guild.race_auto_upgrade",
   "team_order_config.buy_again", "peddler.auto_restart", "activity.huajian.auto_unlock_slot",
   "activity.shihua.auto_buy_gift", "activity.cyclic_vase.auto_buy_gift", "shop_buy.video_gift",
+  // 碎玉成瓶商店兑换、公会竞赛元宝/视频刷新、珍珠自动抽取（耗采摘券）：预设强制关
+  "activity.cyclic_vase.auto_shop_exchange", "guild.race_auto_refresh", "pearl.enable_auto_draw",
 ];
 const PAID_LIMIT_PATHS = [
   "guild.build_yuanbao_count", "guild.race_refresh_yuanbao_max", "guild.race_refresh_yuanbao_limit",
@@ -119,7 +121,7 @@ function buildTools({ sched = null, overviewData, activitiesData }) {
             channel: a.channel, channelLabel: a.channelLabel,
             status: a.status, running: !!a.run, sessionReady: a.sessionReady,
             autoStart: a.autoStart, lastError: a.lastError,
-            modules: a.modules, land: a.land, today: a.today,
+            modules: a.modules, land: a.land, resource: a.resource, today: a.today,
           })),
         };
       },
