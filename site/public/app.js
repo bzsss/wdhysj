@@ -347,13 +347,15 @@ function strategySummary() {
  * 只改 script_modules 开关 + 强制关闭付费/消耗项，走现有 config 保存接口，
  * 保存后回读校验。商店/续投/消耗材料类模块任何预设都不开；自动重连保持不变。 */
 const ALL_MODULE_KEYS = ["daily_task","weekly_task","road_grow","main_task","story_main","flower_bounty","mail","video_double","benefit_box","share_reward","first_craft_share","anti_fraud_qa","daily_sign","material_refining","bag_use","redeem_code","random_event","water_bucket","free_water","elf_secret","flower_secret","pearl","shop_giftbag","vip_shop","zoo","friend_accept","land","cultivate","friend_steal","flower_elves","flower_art","flower_market","resident_orders","satin_orders","decorate_orders","customer_orders","court_order","team_orders","peddler","guild_land","guild_build","guild_race","guild_share","guild_shop","guild_touch","guild_redpack","guild_forest","act_yule","act_huayang","act_cabinet","act_silk_flower","act_huajian","act_shihua","act_fengcang","act_qimiao","act_huaxiang","act_xianghui","act_hongbaoyu","act_yingxin","act_weizi","act_yaoqianshu","act_yuexiao","act_tianyuanqiqi","act_cyclic_vase","act_jycall","act_celebrity","act_space","album","shop_cultivate","auto_makeup_sign"];
-/* 任何预设都不开启：商店购买 / 续投 / 消耗材料 / 补签 */
-const PRESET_NEVER_ON = ["shop_giftbag", "vip_shop", "guild_shop", "peddler", "shop_cultivate", "material_refining", "bag_use", "auto_makeup_sign"];
+/* 任何预设都不开启：商店购买 / 续投 / 消耗材料（共 6 个，全自动开 64/70）
+ * auto_makeup_sign 已移出：实现只是活动签到+回归签到、无付费参数；
+ * shop_giftbag 已移出：shopGiftbag 只 giftAll+share8 免费领取、shopBuy 只 enter 刷新不购买。 */
+const PRESET_NEVER_ON = ["vip_shop", "guild_shop", "peddler", "shop_cultivate", "material_refining", "bag_use"];
 const PRESETS = {
   full: {
     label: "🌕 全自动",
     on: ALL_MODULE_KEYS.filter((k) => !PRESET_NEVER_ON.includes(k)),
-    desc: "开：日常、种植、订单、社交·公会、宠物、活动等常用模块（共 %N 个）。\n关：礼包/VIP/公会商店、云游商人续投、材料炼化、背包消耗、补签。\n所有付费/消耗开关（买雇佣书、买猫粮、加速卡、元宝加速/购买等）强制关闭，元宝花费上限清零。",
+    desc: "开：日常、种植、订单、社交·公会、宠物、活动等常用模块（共 %N 个）。\n关：VIP/公会商店、云游商人续投、材料炼化、背包消耗。\n所有付费/消耗开关（买雇佣书、买猫粮、加速卡、元宝加速/购买等）强制关闭，元宝花费上限清零。",
   },
   planting: {
     label: "🌱 只种花",
@@ -375,6 +377,8 @@ const PAID_BOOL_PATHS = [
   "guild.race_use_speed_card", "guild.land_auto_unlock", "guild.shop_auto_unlock",
   "team_order_config.buy_again", "peddler.auto_restart", "activity.huajian.auto_unlock_slot",
   "activity.shihua.auto_buy_gift", "activity.cyclic_vase.auto_buy_gift", "shop_buy.video_gift",
+  // 碎玉成瓶商店兑换、公会竞赛元宝/视频刷新、珍珠自动抽取（耗采摘券）：预设强制关
+  "activity.cyclic_vase.auto_shop_exchange", "guild.race_auto_refresh", "pearl.enable_auto_draw",
 ];
 /* 元宝花费数值上限：应用预设时清零 */
 const PAID_LIMIT_PATHS = [
@@ -437,7 +441,7 @@ function fieldControl(card, f) {
   const paid = isPaidField(f) ? '<span class="badge badge-paid">付费/消耗 · 默认关</span>' : "";
   let ctrl;
   if (typeof v === "boolean" || (v === undefined && /^(enable|auto|is_|use_|open)/.test(f.path.split(".").pop()))) {
-    ctrl = `<div class="field-ctrl narrow"><span class="switch"><input type="checkbox" data-path="${esc(f.path)}" data-type="bool" ${v ? "checked" : ""}><span class="track"></span></span></div>`;
+    ctrl = `<div class="field-ctrl narrow"><label class="switch"><input type="checkbox" data-path="${esc(f.path)}" data-type="bool" ${isPaidField(f) ? 'data-paid="1"' : ""} ${v ? "checked" : ""}><span class="track"></span></label></div>`;
   } else if (Array.isArray(v) && f.options?.length) {
     ctrl = `<div class="field-ctrl"><div class="option-chips">${f.options.map((o) => `
       <button type="button" class="chip ${v.map(String).includes(String(o.value)) ? "active" : ""}"
@@ -517,7 +521,7 @@ function renderSettings() {
               ${card.desc ? `<div class="module-desc">${esc(card.desc)}</div>` : ""}
             </div>
             <button class="star-btn ${state.favorites.has(card.id) ? "active" : ""}" data-fav="${card.id}" data-stop title="收藏置顶" aria-label="收藏">${state.favorites.has(card.id) ? "★" : "☆"}</button>
-            ${sw ? `<span class="switch" data-stop><input type="checkbox" data-path="${esc(sw.path)}" data-type="bool" data-module-switch ${sw.on ? "checked" : ""}><span class="track"></span></span>` : ""}
+            ${sw ? `<label class="switch" data-stop><input type="checkbox" data-path="${esc(sw.path)}" data-type="bool" data-module-switch ${PRESET_NEVER_ON.includes(card.moduleKey) ? 'data-paid="1"' : ""} ${sw.on ? "checked" : ""}><span class="track"></span></label>` : ""}
             <svg class="chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
           </div>
           <div class="module-body">
@@ -572,6 +576,10 @@ function renderSettings() {
     const evt = input.dataset.type === "multi" ? "click" : "change";
     input.addEventListener(evt, () => {
       const path = input.dataset.path;
+      if (input.dataset.type === "bool" && input.checked && input.dataset.paid &&
+          !confirm("这是付费/消耗项，开启后可能消耗元宝/道具，确认开启？保存后下一轮生效。")) {
+        input.checked = false; return;
+      }
       if (input.dataset.type === "bool") setPath(state.config, path, input.checked);
       else if (input.dataset.type === "number") setPath(state.config, path, input.value === "" ? 0 : Number(input.value));
       else if (input.dataset.type === "array") setPath(state.config, path, input.value.split(/[,，\s]+/).filter(Boolean).map((x) => (Number.isFinite(Number(x)) ? Number(x) : x)));
