@@ -19,11 +19,13 @@ const auth = require("../lib/auth");
 const engine = require("../lib/engine");
 const AC = require("../lib/accountconfig");
 const businessstats = require("../lib/businessstats");
+const channels = require("../lib/channels");
+const alipay = require("../lib/alipay");
 const {
   ApiError, badRequest, unauthorized, forbidden, notFound, conflict, ok, Router,
 } = require("./http");
 
-const VERSION = "2.0.0";
+const VERSION = "2.1.0";
 
 /* ------------------------------------------------------------------ 工具 */
 
@@ -86,12 +88,15 @@ function accountView(a, sched) {
     } catch { /* 解码失败不阻断总览 */ }
   }
   const stats = businessstats.getBusinessStatistics(a);
+  const channel = channels.normalizeChannel(a.channel);
   return {
     id: a.id,
     label: a.label,
     gameUser: a.game_user,
     nick: a.game_nick || a.label || a.game_user,
-    channel: a.channel,
+    channel,
+    channelLabel: channels.channelLabel(channel),
+    alipay: channel === "alipay" ? alipay.alipayCredsView(a) : null,
     server: a.server_index,
     status: a.status,
     lastError: a.last_error,
@@ -306,7 +311,23 @@ function buildRouter({ sched = null } = {}) {
   });
   r.post("/api/v2/accounts", async (ctx) => {
     const u = requireUser(ctx);
-    const { label, gameUser, gamePass, serverIndex } = await ctx.body();
+    const body = await ctx.body(16 << 20);
+    const channel = channels.normalizeChannel(body.channel);
+    if (channel === "alipay") {
+      const parsed = alipay.parseAlipayInput({ har: body.har, credentials: body.alipay || body.credentials });
+      if (!parsed.complete) {
+        throw badRequest(`支付宝凭据不完整，缺少：${parsed.missing.join("、")}；可上传 HAR 文件自动解析`);
+      }
+      const { account, created } = alipay.createAlipayAccount(u.id, {
+        label: body.label, credentials: parsed.credentials, serverIndex: body.serverIndex,
+      });
+      ok(ctx.res, {
+        account: { id: account.id, gameUser: account.game_user, channel: "alipay", status: account.status },
+        probe: created ? "支付宝渠道账号已创建；启动托管时走支付宝登录链验证" : "该 OPEN_ID 账号已存在，已更新其支付宝凭据",
+      });
+      return;
+    }
+    const { label, gameUser, gamePass, serverIndex } = body;
     if (!gameUser || !gamePass) throw badRequest("游戏账号和密码必填");
     let probeNote = "未探测";
     try {
@@ -317,11 +338,39 @@ function buildRouter({ sched = null } = {}) {
     }
     const id = Number(q.insertAccount.run(
       u.id, String(label || gameUser), String(gameUser), String(gamePass),
-      "weichatapp",
+      "official",
       serverIndex == null || serverIndex === "" ? null : Number(serverIndex),
       now()
     ).lastInsertRowid);
-    ok(ctx.res, { account: { id, gameUser, status: "idle" }, probe: probeNote });
+    ok(ctx.res, { account: { id, gameUser, channel: "official", status: "idle" }, probe: probeNote });
+  });
+  r.post("/api/v2/alipay/har", async (ctx) => {
+    requireUser(ctx);
+    const body = await ctx.body(16 << 20);
+    const raw = body.har != null ? body.har : body.content;
+    if (raw == null || !String(raw).trim()) throw badRequest("请上传 HAR 文件内容（JSON 文本）");
+    const parsed = channels.parseHar(raw);
+    if (!parsed.ok) throw badRequest(parsed.error || "HAR 解析失败");
+    ok(ctx.res, {
+      channel: parsed.channel,
+      entries: parsed.entries,
+      matchedEntries: parsed.matchedEntries,
+      credentials: parsed.credentials,
+      missing: parsed.missing,
+      complete: parsed.complete,
+    });
+  });
+  r.put("/api/v2/accounts/:id/alipay-creds", async (ctx) => {
+    const a = ownedAccount(ctx, ctx.params.id);
+    if (channels.normalizeChannel(a.channel) !== "alipay") throw badRequest("该账号不是支付宝渠道账号");
+    const body = await ctx.body(16 << 20);
+    const parsed = alipay.parseAlipayInput({
+      har: body.har != null ? body.har : body.content,
+      credentials: body.alipay || body.credentials,
+    });
+    if (!parsed.complete) throw badRequest(`支付宝凭据不完整，缺少：${parsed.missing.join("、")}`);
+    alipay.updateAlipayCredentials(a, parsed.credentials);
+    ok(ctx.res, { account: { id: a.id, channel: "alipay" }, updated: true });
   });
   r.delete("/api/v2/accounts/:id", (ctx) => {
     const a = ownedAccount(ctx, ctx.params.id);

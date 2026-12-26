@@ -735,6 +735,7 @@ async function loadAccount() {
         <div class="run-item ${x.id === state.accountId ? "active" : ""}" data-account="${x.id}">
           <div class="meta"><b>${esc(x.label || x.gameUser)}</b>
             <span class="badge ${x.activeRun ? "badge-ok" : "badge-muted"}">${x.activeRun ? "托管中" : esc(x.status || "空闲")}</span>
+            <span class="badge badge-muted">${esc(x.channelLabel || "官服")}</span>
             ${x.autoStart ? '<span class="badge badge-ok">开机自启</span>' : ""}
             <div class="tail">区服 ${x.server ?? "自动"} · ${x.hasBundle ? "有登录票据缓存" : "无票据缓存"}${x.lastError ? " · " + esc(x.lastError) : ""}</div>
           </div>
@@ -751,10 +752,33 @@ async function loadAccount() {
       <p class="muted small">票据本体不在界面显示。票据过期时托管会自动全链重新登录；手机上打开游戏可能顶掉托管会话。</p>
     </div>` : ""}
     <form class="card" id="add-account-form"><h2>绑定新账号</h2>
-      <label>备注名<input name="label" placeholder="如：大号" /></label>
-      <label>游戏账号<input name="gameUser" required autocomplete="off" /></label>
-      <label>游戏密码<input name="gamePass" type="password" required autocomplete="new-password" /></label>
-      <label>区服序号（留空自动）<input name="serverIndex" type="number" min="0" /></label>
+      <label>渠道
+        <select name="channel" id="add-channel">
+          <option value="official">官服（游戏账号 + 密码）</option>
+          <option value="alipay">支付宝渠道服（上传 HAR 登录态）</option>
+        </select>
+      </label>
+      <div id="add-official-fields">
+        <label>备注名<input name="label" placeholder="如：大号" /></label>
+        <label>游戏账号<input name="gameUser" autocomplete="off" /></label>
+        <label>游戏密码<input name="gamePass" type="password" autocomplete="new-password" /></label>
+        <label>区服序号（留空自动）<input name="serverIndex" type="number" min="0" /></label>
+      </div>
+      <div id="add-alipay-fields" hidden>
+        <label>备注名<input name="alipayLabel" placeholder="如：支付宝大号" /></label>
+        <label>上传 HAR 文件（浏览器 F12 → Network → 右键 Save all as HAR）
+          <input type="file" id="alipay-har-file" accept=".har,.json,application/json" /></label>
+        <label>或粘贴 HAR / 凭据文本
+          <textarea id="alipay-har-text" rows="3" placeholder="整份 HAR JSON，或 Cookie / 请求头 / KEY=VALUE 文本"></textarea></label>
+        <button type="button" class="btn btn-ghost btn-sm" id="alipay-har-parse">解析 HAR 并填充</button>
+        <label>CTOKEN<input name="alipay_CTOKEN" id="alipay-CTOKEN" autocomplete="off" /></label>
+        <label>PC_USER_ID<input name="alipay_PC_USER_ID" id="alipay-PC_USER_ID" autocomplete="off" /></label>
+        <label>PC_TOKEN<input name="alipay_PC_TOKEN" id="alipay-PC_TOKEN" autocomplete="off" /></label>
+        <label>BABI_TOKEN<input name="alipay_BABI_TOKEN" id="alipay-BABI_TOKEN" autocomplete="off" /></label>
+        <label>OPEN_ID<input name="alipay_OPEN_ID" id="alipay-OPEN_ID" autocomplete="off" /></label>
+        <label>区服序号（留空自动）<input name="alipayServerIndex" type="number" min="0" /></label>
+        <p class="muted small">支付宝渠道没有账号密码：HAR 在服务端解析（POST /api/alipay/har），凭据只存本地数据库。</p>
+      </div>
       <button class="btn btn-primary" type="submit">绑定账号</button>
       <p class="muted small">密码只存本地数据库用于托管登录，不会上传到任何第三方。</p>
     </form>
@@ -774,14 +798,62 @@ async function loadAccount() {
     try { await api(`/api/accounts/${b.dataset.delete}`, { method: "DELETE" }); toast("已删除"); state.config = null; loadAccount(); }
     catch (e) { toast(e.message); }
   }));
+  const chSel = $("#add-channel", el);
+  const offFields = $("#add-official-fields", el);
+  const aliFields = $("#add-alipay-fields", el);
+  const ALIPAY_FIELDS = ["CTOKEN", "PC_USER_ID", "PC_TOKEN", "BABI_TOKEN", "OPEN_ID"];
+  const syncChannelFields = () => {
+    const isAlipay = chSel && chSel.value === "alipay";
+    if (offFields) offFields.hidden = isAlipay;
+    if (aliFields) aliFields.hidden = !isAlipay;
+  };
+  if (chSel) { chSel.addEventListener("change", syncChannelFields); syncChannelFields(); }
+  const fillAlipayCreds = (r) => {
+    let n = 0;
+    for (const k of ALIPAY_FIELDS) {
+      const input = $(`#alipay-${k}`, el);
+      if (input && r.credentials && r.credentials[k]) { input.value = r.credentials[k]; n++; }
+    }
+    toast(r.complete ? `HAR 解析成功：已填入 ${n}/5 个凭据字段` : `已填入 ${n}/5，缺少：${(r.missing || []).join("、")}`);
+  };
+  const parseHarText = async (text) => {
+    const r = await api("/api/alipay/har", { method: "POST", body: { har: text } });
+    fillAlipayCreds(r);
+  };
+  const harFile = $("#alipay-har-file", el);
+  if (harFile) harFile.addEventListener("change", async (ev) => {
+    const f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    try { await parseHarText(await f.text()); } catch (e) { toast("HAR 解析失败：" + e.message); }
+  });
+  const harBtn = $("#alipay-har-parse", el);
+  if (harBtn) harBtn.addEventListener("click", async () => {
+    const text = ($("#alipay-har-text", el)?.value || "").trim();
+    if (!text) return toast("先粘贴 HAR 或凭据文本");
+    try { await parseHarText(text); } catch (e) { toast("HAR 解析失败：" + e.message); }
+  });
   $("#add-account-form").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const fd = new FormData(ev.target);
+    const channel = String(fd.get("channel") || "official");
     try {
-      const r = await api("/api/accounts", { method: "POST", body: {
-        label: fd.get("label"), gameUser: fd.get("gameUser"), gamePass: fd.get("gamePass"),
-        serverIndex: fd.get("serverIndex") || null,
-      } });
+      let r;
+      if (channel === "alipay") {
+        const creds = {};
+        for (const k of ALIPAY_FIELDS) {
+          const v = String(fd.get("alipay_" + k) || "").trim();
+          if (v) creds[k] = v;
+        }
+        r = await api("/api/accounts", { method: "POST", body: {
+          channel: "alipay", label: fd.get("alipayLabel"), alipay: creds,
+          serverIndex: fd.get("alipayServerIndex") || null,
+        } });
+      } else {
+        r = await api("/api/accounts", { method: "POST", body: {
+          label: fd.get("label"), gameUser: fd.get("gameUser"), gamePass: fd.get("gamePass"),
+          serverIndex: fd.get("serverIndex") || null,
+        } });
+      }
       toast("绑定成功：" + (r.probe || ""));
       loadAccount();
     } catch (e) { toast(e.message); }

@@ -227,7 +227,8 @@ CREATE TABLE IF NOT EXISTS game_redeem_codes (
   code              TEXT NOT NULL UNIQUE,
   source_id         INTEGER,              -- 上游 redeem_codes.id
   source_created_at TEXT,                 -- 上游 created_at
-  synced_at         INTEGER NOT NULL
+  synced_at         INTEGER NOT NULL,
+  channel           TEXT NOT NULL DEFAULT 'all' -- all 全渠道 / official 官服 / alipay 支付宝渠道服 / douyin 抖音服
 );
 
 /* 每个账号对每个码的尝试结果（attempt_status 语义与上游一致） */
@@ -272,6 +273,7 @@ for (const [col, ddl] of [
   ["kind", "ALTER TABLE game_redeem_codes ADD COLUMN kind TEXT"],
   ["source", "ALTER TABLE game_redeem_codes ADD COLUMN source TEXT"],
   ["expires_at", "ALTER TABLE game_redeem_codes ADD COLUMN expires_at INTEGER"],
+  ["channel", "ALTER TABLE game_redeem_codes ADD COLUMN channel TEXT NOT NULL DEFAULT 'all'"],
 ]) {
   if (!hasColumn("game_redeem_codes", col)) db.exec(ddl);
 }

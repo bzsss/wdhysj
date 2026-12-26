@@ -2,6 +2,8 @@
 
 《我的花园世界》服务器端挂机：协议直连游戏网关，24 小时自动运行，手机不用开游戏。带 Web 控制台 2.0 与 MCP 工具入口，移动端优先，Node.js ≥ 22.19、零第三方依赖。
 
+支持两个渠道：**官服**（游戏账号 + 密码）与 **支付宝渠道服**（上传浏览器导出的 HAR 文件解析 5 项网页登录态凭据）。
+
 | 总览（移动） | 总览（桌面） | 设置 | 活动（深色） |
 |---|---|---|---|
 | ![总览](docs/images/v2-overview-mobile.png) | ![桌面总览](docs/images/v2-overview-desktop.png) | ![设置](docs/images/v2-settings-mobile.png) | ![活动](docs/images/v2-activities-dark.png) |
@@ -21,13 +23,35 @@ Muse 会在它自己的机器上克隆、启动并开启全自动托管。账号
 - **种植/订单**：收获补种浇水培育、花市花艺上架、顾客/居民/宫廷等订单自动交单
 - **日常/社交**：签到、任务、邮件、福利宝箱、防骗答题、好友偷花、公会与组团
 - **活动**：每轮探测新活动，免费领取自动覆盖；付费礼包/抽奖不自动
-- **兑换码**：多渠道自动收集、按长期/周/小时分类、过期不试、所有账号共享码表自动兑换，也可后台手动导入
+- **兑换码**：多渠道自动收集、按长期/周/小时分类、过期不试、**按账号渠道定向（官服收 official/全渠道码，支付宝账号收 alipay/全渠道码）**，也可后台手动导入
 - **预设**：🌕 全自动（62 模块）/ 🌱 只种花（10）/ 🌙 休息（3）；任何预设都不开付费项，元宝上限默认 0
 - **控制台**：总览（多账号收益/土地/14 天走势，SSE 实时）、设置（70 模块分组开关）、日志、活动、兑换码；深浅主题，1.x 保留在 `/legacy/`
-- **MCP 入口**：`POST /mcp` 提供 overview/today/logs/start/stop/preset/redeem_status/activities 工具，Bearer 令牌在 `site/data/mcp-token`（0600，不入库）
+- **MCP 入口**：`POST /mcp` 提供 overview/today/logs/start/stop/preset/redeem_status/**alipay_har**/activities 工具，Bearer 令牌在 `site/data/mcp-token`（0600，不入库）
+- **Docker**：仓库根 `docker compose up -d --build` 一键部署（数据卷 `/app/data`）
 - **抗重启**：土地/订单/每日/兑换码优先，其余模块按持久化游标轮换，状态落盘，重启从断点继续
 
 兑换码渠道（均可单独关）：nixishidai 小程序接口（无鉴权，`REDEEM_NIXI=0`）、世界频道扫描、TapTap 官方帖+论坛（`REDEEM_COLLECT=0`）、「我花园攻略」小程序（`REDEEM_MINIPROGRAM=0`）、419g 小程序（需自备 openid 写 `site/data/.419g-openid`，不配置自动跳过，`REDEEM_419G=0`）。
+
+## 支付宝渠道服（v2.1.0）
+
+支付宝渠道没有账号密码，凭据是 5 项网页登录态字段：`CTOKEN` / `PC_USER_ID` / `PC_TOKEN` / `BABI_TOKEN` / `OPEN_ID`。
+
+1. 浏览器（Chrome/Edge）打开 `https://www.wanyiwan.top/game/xjskp`，**支付宝扫码**登录并进入游戏；
+2. F12 → Network → 勾选 Preserve log → 刷新/操作几下 → 右键任意请求 → **Save all as HAR with content**；
+3. 控制台「账号」→ 添加账号 → 渠道选「**支付宝渠道服**」→ 上传 `.har` 文件（自动解析并填充 5 个字段）→ 添加账号；
+4. 凭据过期（登录日志报 `ALIPAY_AUTH` 等）时，在账号卡片「更新支付宝凭据」重新上传 HAR 即可。
+
+AI / MCP 也可以直接接收 HAR：`POST /mcp` 的 `garden_alipay_har` 工具，把本地 `.har` 全文作为 `har` 参数传入（`dry_run:true` 只解析，`account` 传已有账号则更新凭据）。架构、接口与维护说明见 [`docs/项目深度解析与更新说明.md`](docs/项目深度解析与更新说明.md)。
+
+## Docker 部署
+
+```bash
+docker compose up -d --build
+# 打开 http://127.0.0.1:8088/ （首次启动创建管理员 admin，密码取 ADMIN_PASS，默认 admin）
+docker compose exec garden cat /app/data/mcp-token   # 取 MCP 令牌（AI 调用 /mcp 用）
+```
+
+数据（SQLite、日志、MCP 令牌、.419g-openid）都在命名卷 `garden-data` → `/app/data`，备份/迁移见 `docs/项目深度解析与更新说明.md` §5。
 
 ## 启动
 
@@ -48,9 +72,11 @@ Windows 可运行 `site/start.cmd`。首次启动创建管理员，默认账号�
 ```
 site/v2/         2.0 后端（API / MCP / 调度接管）
 site/public-v2/  2.0 控制台
-site/lib/        网关、引擎、业务模块、兑换码（1.x/2.0 共用）
+site/lib/        网关、引擎、业务模块、兑换码（1.x/2.0 共用）；channels.js / gateway-alipay.js 为支付宝渠道
 site/server.js   1.x 后端（回滚保留）
 docs/images/     界面截图
+docs/项目深度解析与更新说明.md   架构 / 接口 / 部署 / 测试 / 维护手册（v2.1.0）
+Dockerfile / docker-compose.yml  Docker 部署
 ```
 
 ## 注意事项

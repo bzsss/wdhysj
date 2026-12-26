@@ -58,7 +58,7 @@ async function main() {
     check("验证模式服务启动", up, bootLog.slice(-400));
 
     const health = await (await fetch(`${BASE}/api/v2/health`)).json();
-    check("health 信封", health.ok === true && health.data.version === "2.0.0" && health.data.scheduler === false);
+    check("health 信封", health.ok === true && health.data.version === "2.1.0" && health.data.scheduler === false);
 
     const unauth = await fetch(`${BASE}/api/v2/overview`);
     const unauthBody = await unauth.json();
@@ -98,7 +98,7 @@ async function main() {
     check("MCP initialize", init.result.serverInfo.name === "garden-world-idle");
     const list = await mcp("tools/list");
     const names = list.result.tools.map((t) => t.name);
-    check("MCP 工具清单", names.includes("garden_overview") && names.includes("garden_preset") && names.length === 8, names.join(","));
+    check("MCP 工具清单", names.includes("garden_overview") && names.includes("garden_preset") && names.includes("garden_alipay_har") && names.length === 9, names.join(","));
     const call = await mcp("tools/call", { name: "garden_overview", arguments: {} });
     check("MCP overview 只读调用", call.result.isError === false && typeof call.result.structuredContent.running === "number");
     const dry = await mcp("tools/call", { name: "garden_activities", arguments: {} });

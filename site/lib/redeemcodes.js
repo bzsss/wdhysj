@@ -25,6 +25,7 @@
  */
 const { db, now, getSetting, setSetting } = require("./db");
 require("./schema2"); // 确保 game_redeem_codes / game_redeem_attempts 已建表（含 kind/source/expires_at 迁移）
+const { normalizeChannel, channelAllowsCode } = require("./channels");
 
 /* ---------------- 本地码表（无第三方数据源） ---------------- */
 const DEFAULT_SYNC_MINUTES = 360;
@@ -88,11 +89,46 @@ function isExpiredRow(row, atMs = now()) {
   return row != null && row.expires_at != null && Number(row.expires_at) <= atMs;
 }
 
+/* ---------------- 渠道（兑换码按账号渠道定向） ---------------- */
+
+/** 码表 channel 归一：all 全渠道 / official 官服 / alipay 支付宝渠道服 / douyin 抖音服 */
+function normalizeCodeChannel(value) {
+  const s = String(value == null ? "" : value).trim().toLowerCase();
+  if (s === "alipay" || s === "zfb") return "alipay";
+  if (s === "douyin" || s === "dy") return "douyin";
+  if (s === "official" || s === "weichatapp") return "official";
+  return "all";
+}
+
+/** 某账号的渠道（official / alipay），按 accounts.channel 归一（账号渠道不变，缓存查询） */
+const ACCOUNT_CHANNEL_CACHE = new Map();
+function accountChannelOf(accountId) {
+  const id = Number(accountId);
+  if (ACCOUNT_CHANNEL_CACHE.has(id)) return ACCOUNT_CHANNEL_CACHE.get(id);
+  let channel = "official";
+  try {
+    const row = db.prepare("SELECT channel FROM accounts WHERE id = ?").get(id);
+    channel = normalizeChannel(row && row.channel);
+  } catch { /* 查询失败按官服 */ }
+  ACCOUNT_CHANNEL_CACHE.set(id, channel);
+  return channel;
+}
+
+/** 当前账号池需要的渠道集合：至少 official；有支付宝账号就加 alipay（用于定向采集） */
+function neededChannels() {
+  try {
+    const rows = db.prepare("SELECT DISTINCT channel FROM accounts").all();
+    const set = new Set(["official"]);
+    for (const r of rows) set.add(normalizeChannel(r.channel));
+    return [...set];
+  } catch { return ["official"]; }
+}
+
 /* ---------------- 预处理语句 ---------------- */
 const S = {
   upsertCode: db.prepare(`
-    INSERT INTO game_redeem_codes(code, source_id, source_created_at, synced_at, kind, source, expires_at)
-    VALUES(?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO game_redeem_codes(code, source_id, source_created_at, synced_at, kind, source, expires_at, channel)
+    VALUES(?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(code) DO UPDATE SET
       source_id = COALESCE(game_redeem_codes.source_id, excluded.source_id),
       source_created_at = COALESCE(game_redeem_codes.source_created_at, excluded.source_created_at),
@@ -106,7 +142,12 @@ const S = {
                         WHEN excluded.source IN ('419g', 'nixi') AND excluded.expires_at IS NOT NULL
                         THEN MAX(COALESCE(game_redeem_codes.expires_at, 0), excluded.expires_at)
                         WHEN game_redeem_codes.kind IS NULL OR game_redeem_codes.kind = 'unknown'
-                        THEN excluded.expires_at ELSE game_redeem_codes.expires_at END
+                        THEN excluded.expires_at ELSE game_redeem_codes.expires_at END,
+      channel = CASE
+                  WHEN game_redeem_codes.channel = 'all' THEN 'all'
+                  WHEN excluded.channel = 'all' THEN 'all'
+                  WHEN game_redeem_codes.channel IS NULL OR game_redeem_codes.channel = '' THEN excluded.channel
+                  ELSE game_redeem_codes.channel END
   `),
   codeByCode: db.prepare("SELECT * FROM game_redeem_codes WHERE code = ?"),
   allCodes: db.prepare("SELECT * FROM game_redeem_codes ORDER BY COALESCE(source_created_at, '') DESC, id DESC"),
@@ -195,6 +236,7 @@ function normalizeCodes(raw) {
     let kind = null;
     let source = null;
     let expiresAt = null;
+    let channel = "all";
     if (typeof it === "string") {
       code = it.trim();
     } else if (it && typeof it === "object") {
@@ -204,11 +246,12 @@ function normalizeCodes(raw) {
       kind = KINDS.includes(it.kind) ? it.kind : null;
       source = typeof it.source === "string" && it.source ? it.source.slice(0, 32) : null;
       expiresAt = Number.isFinite(Number(it.expires_at)) && Number(it.expires_at) > 0 ? Number(it.expires_at) : null;
+      channel = normalizeCodeChannel(it.channel);
     }
     if (!code || !CODE_RE.test(code)) { invalid++; continue; }
     if (seen.has(code)) { dup++; continue; }
     seen.add(code);
-    out.push({ code, sourceId, createdAt, kind, source, expiresAt });
+    out.push({ code, sourceId, createdAt, kind, source, expiresAt, channel });
   }
   return { list: out, invalid, dup };
 }
@@ -227,6 +270,7 @@ function upsertCodes(raw) {
     S.upsertCode.run(
       c.code, c.sourceId, c.createdAt, t,
       kind, c.source || (c.sourceId != null ? "legacy" : "manual"), c.expiresAt != null ? c.expiresAt : expiryFor(kind, baseMs),
+      normalizeCodeChannel(c.channel),
     );
     if (exists) updated++;
     else created++;
@@ -249,7 +293,9 @@ async function syncLatest() {
   }
   try {
     const { fetchOfficialCodes } = require("./redeemcollect");
-    const { codes, hourlyCodes = [], entries = [], errors } = await fetchOfficialCodes();
+    // 按账号池渠道定向采集：有官服账号收 official，有支付宝账号收 alipay（419g 全渠道码两边都收）
+    const channels = neededChannels();
+    const { codes, hourlyCodes = [], entries = [], errors } = await fetchOfficialCodes({ channels });
     const before = new Set(S.allCodes.all().map((c) => c.code));
     const summary = upsertCodes([
       ...codes.map((code) => ({
@@ -375,10 +421,11 @@ function failRetryable(attempt, kind, maxFail = DEFAULT_MAX_FAIL) {
   return Number(attempt.fail_count || 0) < cap;
 }
 
-/** 某账号对某码现在还值不值得试（过期/成功/已领/永久失败/失败到上限都不试） */
+/** 某账号对某码现在还值不值得试（过期/成功/已领/永久失败/失败到上限/渠道不匹配都不试） */
 function shouldTry(accountId, code, maxFail = DEFAULT_MAX_FAIL, atMs = now()) {
   const row = S.codeByCode.get(code);
   if (!row || isExpiredRow(row, atMs)) return false;
+  if (!channelAllowsCode(accountChannelOf(accountId), row.channel)) return false;
   const a = S.attemptOf.get(accountId, code);
   if (!a) return true;
   if (a.status === "success" || a.status === "already_used") return false;
@@ -391,7 +438,9 @@ function shouldTry(accountId, code, maxFail = DEFAULT_MAX_FAIL, atMs = now()) {
  * attempt_status: null=未尝试 / success=兑换成功 / already_used=已领过 / failed=失败
  */
 function listForAccount(accountId, atMs = now()) {
-  const codes = S.allCodes.all();
+  // 渠道定向：官服账号只看 all + official 码；支付宝账号只看 all + alipay 码
+  const channel = accountChannelOf(accountId);
+  const codes = S.allCodes.all().filter((c) => channelAllowsCode(channel, c.channel));
   const att = new Map(S.attemptsOfAccount.all(accountId).map((a) => [a.code, a]));
   const rows = codes.map((c) => {
     const a = att.get(c.code);
@@ -400,6 +449,7 @@ function listForAccount(accountId, atMs = now()) {
       id: c.id,
       code: c.code,
       kind: c.kind || "unknown",
+      channel: c.channel || "all",
       source: c.source || null,
       created_at: c.source_created_at || null,
       expires_at: c.expires_at != null ? new Date(Number(c.expires_at)).toISOString() : null,
@@ -435,7 +485,9 @@ function listForAccount(accountId, atMs = now()) {
  */
 function unusedCodesForAccount(accountId, maxFail = DEFAULT_MAX_FAIL, atMs = now()) {
   const att = new Map(S.attemptsOfAccount.all(accountId).map((a) => [a.code, a]));
+  const channel = accountChannelOf(accountId);
   return S.allCodes.all()
+    .filter((c) => channelAllowsCode(channel, c.channel))
     .filter((c) => {
       if (isExpiredRow(c, atMs)) return false;
       const a = att.get(c.code);
@@ -444,7 +496,7 @@ function unusedCodesForAccount(accountId, maxFail = DEFAULT_MAX_FAIL, atMs = now
       if (a.status === "failed") return failRetryable(a, c.kind, maxFail);
       return true;
     })
-    .map((c) => ({ code: c.code, kind: c.kind || "unknown", expires_at: c.expires_at }));
+    .map((c) => ({ code: c.code, kind: c.kind || "unknown", channel: c.channel || "all", expires_at: c.expires_at }));
 }
 
 /**
@@ -476,5 +528,6 @@ module.exports = {
   syncState, startAutoSync, stopAutoSync,
   classifyCode, expiryFor, isExpiredRow, isPermanentFail, shouldTry,
   backfillClassification, codeStats,
+  normalizeCodeChannel, accountChannelOf, neededChannels,
   DEFAULT_SYNC_MINUTES, DEFAULT_MAX_FAIL, KINDS,
 };

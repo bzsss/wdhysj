@@ -847,31 +847,70 @@ function loadAccount() {
   const el = $("#view-account");
   el.innerHTML = `
     <div class="view-head"><h1>账号</h1></div>
-    ${accounts().length ? `<div class="account-grid">${accounts().map((a) => `
+    ${accounts().length ? `<div class="account-grid">${accounts().map((a) => {
+      const isAlipay = a.channel === "alipay";
+      const credState = a.alipay && a.alipay.configured ? (a.alipay.complete ? "已配置" : "不完整") : "未配置";
+      return `
       <div class="card">
-        <h2>${esc(a.nick || a.gameUser)}</h2>
+        <h2>${esc(a.nick || a.gameUser)} <span class="badge ${isAlipay ? "badge-warn" : "badge-ok"}">${esc(a.channelLabel || (isAlipay ? "支付宝渠道服" : "官服"))}</span></h2>
         <div class="kv-grid">
-          <div class="kv"><div class="k">游戏账号</div><div class="v">${esc(a.gameUser)}</div></div>
+          <div class="kv"><div class="k">${isAlipay ? "OPEN_ID" : "游戏账号"}</div><div class="v">${esc(a.gameUser)}</div></div>
           <div class="kv"><div class="k">区服</div><div class="v">${esc(a.server ?? "—")}</div></div>
           <div class="kv"><div class="k">状态</div><div class="v">${a.run ? "托管中" : esc(a.status || "未运行")}</div></div>
           <div class="kv"><div class="k">开机自启</div><div class="v">${a.autoStart ? "开" : "关"}</div></div>
           <div class="kv"><div class="k">启用模块</div><div class="v">${a.modules.enabled}/${a.modules.total}</div></div>
-          <div class="kv"><div class="k">登录票据</div><div class="v">${a.hasBundle ? "已缓存" : "无"}</div></div>
+          <div class="kv"><div class="k">${isAlipay ? "支付宝凭据" : "登录票据"}</div><div class="v">${isAlipay ? credState : (a.hasBundle ? "已缓存" : "无")}</div></div>
         </div>
         <div class="row-flex">
           <button class="btn btn-ghost btn-sm" data-acct-settings="${a.id}">模块设置</button>
           <button class="btn btn-danger btn-sm" data-acct-delete="${a.id}">删除账号</button>
         </div>
-      </div>`).join("")}</div>` : '<div class="card empty">还没有绑定游戏账号。</div>'}
+        ${isAlipay ? `<details class="alipay-update" style="margin-top:10px">
+          <summary class="muted small" style="cursor:pointer">更新支付宝凭据（重新上传 HAR）</summary>
+          <div style="display:grid;gap:8px;margin-top:8px">
+            <input type="file" accept=".har,.json,application/json" data-alipay-file="${a.id}" />
+            <textarea rows="2" data-alipay-text="${a.id}" placeholder="或粘贴 HAR / Cookie / 请求头文本"></textarea>
+            <button class="btn btn-ghost btn-sm" type="button" data-alipay-update="${a.id}">解析并保存</button>
+          </div>
+        </details>` : ""}
+      </div>`;
+    }).join("")}</div>` : '<div class="card empty">还没有绑定游戏账号。</div>'}
     <div class="card">
       <h2>添加游戏账号</h2>
       <form id="add-account-form">
-        <label>备注名（可选）<input name="label" placeholder="如：大号" /></label>
-        <label>游戏账号<input name="gameUser" required autocomplete="off" /></label>
-        <label>游戏密码<input name="gamePass" type="password" required autocomplete="new-password" /></label>
-        <label>区服编号（可选）<input name="serverIndex" type="number" min="0" placeholder="如 1234" /></label>
-        <button class="btn btn-primary" type="submit">添加并探测登录</button>
-        <p class="muted small">密码只保存在本机数据库，不进仓库。添加后到总览启动托管、选一键预设即可。</p>
+        <label>渠道
+          <select name="channel" id="add-channel">
+            <option value="official">官服（游戏账号 + 密码）</option>
+            <option value="alipay">支付宝渠道服（上传 HAR 登录态）</option>
+          </select>
+        </label>
+        <div id="add-official-fields">
+          <label>备注名（可选）<input name="label" placeholder="如：大号" /></label>
+          <label>游戏账号<input name="gameUser" autocomplete="off" /></label>
+          <label>游戏密码<input name="gamePass" type="password" autocomplete="new-password" /></label>
+          <label>区服编号（可选）<input name="serverIndex" type="number" min="0" placeholder="如 1234" /></label>
+        </div>
+        <div id="add-alipay-fields" hidden>
+          <label>备注名（可选）<input name="alipayLabel" placeholder="如：支付宝大号" /></label>
+          <label>上传 HAR 文件（浏览器 F12 → Network → 右键 Save all as HAR）
+            <input type="file" id="alipay-har-file" accept=".har,.json,application/json" />
+          </label>
+          <label>或粘贴 HAR / 凭据文本
+            <textarea id="alipay-har-text" rows="3" placeholder="整份 HAR JSON，或 Cookie / 请求头 / KEY=VALUE 文本"></textarea>
+          </label>
+          <button type="button" class="btn btn-ghost btn-sm" id="alipay-har-parse">解析 HAR 并填充</button>
+          <div class="grid2">
+            <label>CTOKEN<input name="alipay_CTOKEN" id="alipay-CTOKEN" autocomplete="off" /></label>
+            <label>PC_USER_ID<input name="alipay_PC_USER_ID" id="alipay-PC_USER_ID" autocomplete="off" /></label>
+            <label>PC_TOKEN<input name="alipay_PC_TOKEN" id="alipay-PC_TOKEN" autocomplete="off" /></label>
+            <label>BABI_TOKEN<input name="alipay_BABI_TOKEN" id="alipay-BABI_TOKEN" autocomplete="off" /></label>
+            <label>OPEN_ID<input name="alipay_OPEN_ID" id="alipay-OPEN_ID" autocomplete="off" /></label>
+          </div>
+          <label>区服编号（可选）<input name="alipayServerIndex" type="number" min="0" placeholder="默认用账号 lastGsIdx / 730" /></label>
+          <p class="muted small">支付宝渠道没有账号密码：HAR 解析在服务端完成（POST /api/v2/alipay/har），5 项凭据只保存在本机数据库；过期后重新上传 HAR 即可。</p>
+        </div>
+        <button class="btn btn-primary" type="submit">添加账号</button>
+        <p class="muted small">官服账号密码只保存在本机数据库，不进仓库。添加后到总览启动托管、选一键预设即可。</p>
       </form>
     </div>
     <div class="card">
@@ -902,21 +941,87 @@ function loadAccount() {
       loadAccount();
     } catch (e) { toast(e.message); }
   }));
+  /* 渠道切换：官服显示账号密码，支付宝显示 HAR 上传 + 5 项凭据 */
+  const channelSel = $("#add-channel", el);
+  const officialFields = $("#add-official-fields", el);
+  const alipayFields = $("#add-alipay-fields", el);
+  const ALIPAY_FIELDS = ["CTOKEN", "PC_USER_ID", "PC_TOKEN", "BABI_TOKEN", "OPEN_ID"];
+  const syncChannelFields = () => {
+    const isAlipay = channelSel && channelSel.value === "alipay";
+    if (officialFields) officialFields.hidden = isAlipay;
+    if (alipayFields) alipayFields.hidden = !isAlipay;
+  };
+  if (channelSel) { channelSel.addEventListener("change", syncChannelFields); syncChannelFields(); }
+  const fillAlipayCreds = (r) => {
+    let n = 0;
+    for (const k of ALIPAY_FIELDS) {
+      const input = $(`#alipay-${k}`, el);
+      if (input && r.credentials && r.credentials[k]) { input.value = r.credentials[k]; n++; }
+    }
+    toast(r.complete ? `HAR 解析成功：已填入 ${n}/5 个凭据字段` : `已填入 ${n}/5，缺少：${(r.missing || []).join("、")}`);
+  };
+  const parseHarText = async (text) => {
+    const r = await api("/api/v2/alipay/har", { method: "POST", body: { har: text } });
+    fillAlipayCreds(r);
+  };
+  const harFileInput = $("#alipay-har-file", el);
+  if (harFileInput) harFileInput.addEventListener("change", async (ev) => {
+    const f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    try { await parseHarText(await f.text()); } catch (e) { toast("HAR 解析失败：" + e.message); }
+  });
+  const harParseBtn = $("#alipay-har-parse", el);
+  if (harParseBtn) harParseBtn.addEventListener("click", async () => {
+    const text = ($("#alipay-har-text", el)?.value || "").trim();
+    if (!text) return toast("先粘贴 HAR 或凭据文本");
+    try { await parseHarText(text); } catch (e) { toast("HAR 解析失败：" + e.message); }
+  });
+  /* 已有支付宝账号：重新上传 HAR 更新凭据 */
+  $$("[data-alipay-update]", el).forEach((btn) => btn.addEventListener("click", async () => {
+    const id = btn.dataset.alipayUpdate;
+    const text = ($(`[data-alipay-text="${id}"]`, el)?.value || "").trim();
+    const file = $(`[data-alipay-file="${id}"]`, el)?.files?.[0];
+    btn.disabled = true;
+    try {
+      let har = text;
+      if (!har && file) har = await file.text();
+      if (!har) { toast("先选择 HAR 文件或粘贴文本"); btn.disabled = false; return; }
+      await api(`/api/v2/accounts/${id}/alipay-creds`, { method: "PUT", body: { har } });
+      toast("支付宝凭据已更新（重启托管后生效）");
+      await refreshOverview();
+      loadAccount();
+    } catch (e) { toast(e.message); }
+    btn.disabled = false;
+  }));
   $("#add-account-form").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const fd = new FormData(ev.target);
+    const channel = String(fd.get("channel") || "official");
     const btn = ev.target.querySelector("button[type=submit]");
-    btn.disabled = true; btn.textContent = "探测登录中…";
+    btn.disabled = true; btn.textContent = channel === "alipay" ? "保存凭据中…" : "探测登录中…";
     try {
-      const r = await api("/api/v2/accounts", { method: "POST", body: {
-        label: fd.get("label"), gameUser: fd.get("gameUser"),
-        gamePass: fd.get("gamePass"), serverIndex: fd.get("serverIndex"),
-      } });
+      let r;
+      if (channel === "alipay") {
+        const creds = {};
+        for (const k of ALIPAY_FIELDS) {
+          const v = String(fd.get("alipay_" + k) || "").trim();
+          if (v) creds[k] = v;
+        }
+        r = await api("/api/v2/accounts", { method: "POST", body: {
+          channel: "alipay", label: fd.get("alipayLabel"), alipay: creds,
+          serverIndex: fd.get("alipayServerIndex") || null,
+        } });
+      } else {
+        r = await api("/api/v2/accounts", { method: "POST", body: {
+          label: fd.get("label"), gameUser: fd.get("gameUser"),
+          gamePass: fd.get("gamePass"), serverIndex: fd.get("serverIndex"),
+        } });
+      }
       toast("已添加。" + (r.probe || ""));
       await refreshOverview();
       loadAccount();
     } catch (e) { toast(e.message); }
-    btn.disabled = false; btn.textContent = "添加并探测登录";
+    btn.disabled = false; btn.textContent = "添加账号";
   });
   $("#password-form").addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -961,14 +1066,14 @@ function demoApi(path, opts = {}) {
     ],
   });
   const accountsDemo = [acct(1, "s1234.示例花园", "demo1", 1234, 486200), acct(2, "s5678.示例小院", "demo2", 5678, 312750)];
-  if (path === "/api/v2/auth/me") return { user: { id: 1, username: "演示用户", role: "admin" }, version: "2.0.0", scheduler: true };
+  if (path === "/api/v2/auth/me") return { user: { id: 1, username: "演示用户", role: "admin" }, version: "2.1.0", scheduler: true };
   if (path === "/api/v2/presets") return { presets: [
     { key: "full", label: "🌕 全自动", desc: "常用模块全开，付费项不开。", modules: 62 },
     { key: "planting", label: "🌱 只种花", desc: "只种花培育。", modules: 10 },
     { key: "rest", label: "🌙 休息", desc: "仅签到/邮件/兑换码。", modules: 3 },
   ] };
   if (path === "/api/v2/overview") return {
-    at: Date.now(), version: "2.0.0", scheduler: true, running: 2, accounts: accountsDemo,
+    at: Date.now(), version: "2.1.0", scheduler: true, running: 2, accounts: accountsDemo,
     todayTotals: [
       { key: "gld", label: "金币", day: 798950 }, { key: "exp", label: "经验", day: 172800 },
       { key: "flower_harvest_num", label: "收花数", day: 1024 }, { key: "dmd", label: "钻石", day: 72 },
