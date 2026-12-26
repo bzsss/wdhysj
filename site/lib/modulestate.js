@@ -220,6 +220,20 @@ function clearStateCache(accountId) {
 }
 
 /** 从一份全量数据块直接解出所有视图（不连游戏）—— 挂机中的账号复用其 loginData 用 */
+/** 双倍金币（块 118 = IVideoDouble{uid:0,videoCnt:1,eTime:2,uTime:3,cTime:4}） */
+function decodeVideoDouble(full, nowMs = Date.now()) {
+  const b = full?.["118"] ?? full?.[118];
+  const raw = b && typeof b === "object" ? (Array.isArray(b) ? b[0] : b) : null;
+  const endAt = Number(raw?.["2"] ?? raw?.eTime ?? 0) || 0;
+  const active = endAt > nowMs;
+  return {
+    active,
+    endAt,
+    remainMs: active ? endAt - nowMs : 0,
+    videoCnt: Number(raw?.["1"] ?? raw?.videoCnt ?? 0) || 0,
+  };
+}
+
 function decodeAll(full, worker = {}) {
   return {
     resource: decodeResource(full),
@@ -228,6 +242,7 @@ function decodeAll(full, worker = {}) {
     status: decodeStatus(full, worker),
     land: decodeLand(full),
     friends: decodeFriends(full),
+    videoDouble: decodeVideoDouble(full),
   };
 }
 
@@ -285,4 +300,5 @@ module.exports = {
   decodeStatus,
   decodeLand,
   decodeFriends,
+  decodeVideoDouble,
 };

@@ -33,6 +33,7 @@ const state = {
   runs: [], runId: null, logFilter: "all", logSearch: "", logAccount: "all",
   redeemAccountId: null, redeemFilter: "all",
   dailyCache: {}, sse: null, pollTimer: null, logTimer: null,
+  catalogs: null,
 };
 
 /* ------------------------------------------------------------ 主题 */
@@ -131,9 +132,20 @@ function sparkHtml(accountId) {
     </svg>
     <div class="muted small">近 ${vals.length} 天金币收益走势</div></div>`;
 }
+const fmtRemain = (ms) => {
+  const n = Math.max(0, Math.ceil(Number(ms || 0) / 1000));
+  if (!n) return "—";
+  const h = Math.floor(n / 3600), m = Math.floor((n % 3600) / 60), s = n % 60;
+  return `${h ? h + "小时" : ""}${h || m ? m + "分" : ""}${s}秒`;
+};
 function accountCardHtml(a) {
   const running = !!a.run;
   const today = (a.today || []).slice(0, 6);
+  const dbl = a.videoDouble;
+  const doubleText = dbl && dbl.active
+    ? `⚡ 双倍金币剩余 ${fmtRemain(dbl.remainMs)}`
+    : "双倍金币未生效";
+  const customerOrdersToday = Number(a.todayOrders?.customer ?? 0);
   return `<article class="card acct-card" data-acct="${a.id}">
     <div class="acct-head">
       <div class="acct-avatar">${running ? "🌸" : "🌱"}</div>
@@ -153,6 +165,10 @@ function accountCardHtml(a) {
     </div>
     ${a.lastError ? `<div style="padding:12px 18px 0"><div class="alert alert-danger" style="margin:0"><span>⚠️ ${esc(a.lastError)}</span></div></div>` : ""}
     ${landHtml(a)}
+    <div class="acct-extra">
+      <span class="badge ${dbl && dbl.active ? "badge-blue" : ""}" data-double-status>${esc(doubleText)}</span>
+      <span class="badge" data-customer-orders-today>今日完成顾客订单 ${fmt(customerOrdersToday)} 单</span>
+    </div>
     <div class="acct-today">
       <div class="t-title">今日收益</div>
       ${today.length ? `<div class="gain-grid">${today.map((t) => `
@@ -324,7 +340,8 @@ function cardGroup(card) {
   return card.category;
 }
 const PAID_RE = /元宝|购买|买|加速卡|VIP|付费|礼包|商店.*购|刷新.*(元宝|付费)/;
-const isPaidField = (f) => PAID_RE.test(f.label + " " + (f.tooltip || ""));
+// 支付宝渠道礼包是免费渠道赠礼，文案里的「礼包/元宝」不算付费项
+const isPaidField = (f) => !/^alipay_gift\./.test(String(f.path || "")) && PAID_RE.test(f.label + " " + (f.tooltip || ""));
 function cardSwitch(card) {
   if (card.switchPath) return { path: card.switchPath, on: !!getPath(state.config, card.switchPath) };
   if (card.moduleKey) return { path: `script_modules.${card.moduleKey}`, on: !!state.config.script_modules?.[card.moduleKey] };
@@ -347,7 +364,8 @@ async function ensureSchema() {
 async function loadSettings() {
   const el = $("#view-settings");
   if (!accounts().length) {
-    el.innerHTML = '<div class="view-head"><h1>设置</h1></div><div class="card empty">还没有绑定游戏账号。</div>';
+    el.innerHTML = `<div class="view-head"><h1>设置</h1></div><div class="card empty">还没有绑定游戏账号。</div>${systemSettingsCardHtml()}`;
+    bindSystemSettings();
     return;
   }
   await ensureSchema();
@@ -363,6 +381,7 @@ async function loadSettings() {
       return;
     }
   }
+  await ensureCatalogs();
   renderSettings();
 }
 function strategySummary() {
@@ -379,12 +398,294 @@ function strategySummary() {
     <span>兑换码 <b>${mods.redeem_code ? "开" : "关"}</b></span>
   </div>`;
 }
+/* ------------------------------------------------- 配置页：目录数据 / 花朵选择 / 对象规则 */
+const FLOWER_FIELD_RE = /(^|\.)(specific_flower_ids|plant_blacklist|target_flower_ids|exclude_flower_ids|yuanbao_target_flower_ids|shop_target_flower_ids|shop_exclude_flower_ids|take_flower_ids|share_flower_ids|race_refresh_give_up_upgrade_flower_ids|race_upgrade_give_up_flower_ids|race_delete_flower_ids|race_land_harvest_include_ids|race_land_harvest_exclude_ids)$/;
+const CUSTOM_FLOWER_FIELD_RE = /(^|\.)custom_plant_flowers$/;
+// 其他需要输入代码/ID 的字段 → 统一走可搜索、懒加载分页选择器
+const ID_PICKER_FIELD_TYPE = {
+  "flower_art.specified_arts": "flower_arts",
+  "flower_elves.selected_elves_id": "elves",
+  "friend_steal.steal_elf_ids": "elves",
+};
+const RACE_PRIORITY_LABELS = {
+  vip_shop: "VIP商店购买", cultivate: "鲜花培育", flower_art: "花艺上架", pearl_hire: "珍珠雇佣",
+  court_order: "宫廷订单", flower_rack: "花架上架", friend_steal: "好友偷花",
+  land_harvest: "公会土地收获", pet_interact: "喵屋互动", material_shop: "材料商店",
+  customer_order: "顾客订单", flower_upgrade: "鲜花升级", resident_order: "居民订单",
+};
+async function ensureCatalogs() {
+  if (state.catalogs) return;
+  if (DEMO) {
+    state.catalogs = {
+      flowers: [
+        { id: 23001, name: "白百合", quality: 1 }, { id: 23002, name: "康乃馨", quality: 1 },
+        { id: 23003, name: "铃兰", quality: 1 }, { id: 23004, name: "黄百合", quality: 1 },
+      ],
+      items: { 954: "随机药剂", 955: "随机肥料", 1401: "初级花之精粹" },
+    };
+  } else {
+    try { state.catalogs = await api("/api/v2/catalogs"); }
+    catch { state.catalogs = { flowers: [], items: {} }; }
+  }
+  state._flowerById = new Map((state.catalogs.flowers || []).map((f) => [Number(f.id), f]));
+  state._flowerList = (state.catalogs.flowers || []).slice().sort((a, b) => a.id - b.id);
+  state._flowerSearch = state._flowerList;
+}
+function flowerName(id) {
+  if (!state._flowerById) {
+    state._flowerById = new Map(((state.catalogs && state.catalogs.flowers) || []).map((f) => [Number(f.id), f]));
+    state._flowerList = ((state.catalogs && state.catalogs.flowers) || []).slice().sort((a, b) => a.id - b.id);
+  }
+  const n = Number(id);
+  const f = state._flowerById.get(n);
+  return f ? f.name : `花#${id}`;
+}
+function searchFlowerList(kw) {
+  const list = state._flowerList || [];
+  const q = String(kw || "").trim().toLowerCase();
+  if (!q) return list.slice(0, 120);
+  return list.filter((f) => String(f.name || "").toLowerCase().includes(q) || String(f.id).includes(q));
+}
+function itemLabel(id) {
+  const names = state.catalogs?.items || {};
+  const n = names[String(id)];
+  return n ? `${n}（${id}）` : String(id);
+}
+function flowerDropHtml() {
+  return '<div class="flw-drop hide"></div>';
+}
+function flowerChipsHtml(ids) {
+  const arr = (ids || []).map(Number).filter((n) => Number.isFinite(n) && n > 0);
+  if (!arr.length) return '<span class="flw-empty">未选择（搜索花名或编号添加）</span>';
+  return arr.map((id) => `<span class="flw-chip" data-flw-id="${id}">${esc(flowerName(id))}<button type="button" class="flw-x" data-flw-remove="${id}" aria-label="移除">×</button></span>`).join("");
+}
+function flowerEditorHtml(path, cur) {
+  const arr = (Array.isArray(cur) ? cur : []).map(Number).filter((n) => Number.isFinite(n) && n > 0);
+  return `<div class="field-ctrl"><div class="flw-sel" data-flowersel data-flwpath="${esc(path)}">
+    <div class="flw-chips">${flowerChipsHtml(arr)}</div>
+    <input class="flw-search" type="text" placeholder="搜索花名 / 编号添加…" autocomplete="off" />
+    ${flowerDropHtml()}
+    <input type="hidden" data-flw-value value="${esc(arr.join(","))}" />
+  </div></div>`;
+}
+function customFlowersHtml(path, cur) {
+  const arr = (Array.isArray(cur) ? cur : []).map((it) => {
+    if (it && typeof it === "object") return { flower_id: Number(it.flower_id ?? it.id ?? 0), target_count: Number(it.target_count ?? it.target ?? 1) || 1 };
+    return { flower_id: Number(it) || 0, target_count: 1 };
+  }).filter((x) => x.flower_id > 0);
+  const chips = arr.length ? arr.map((it, idx) => `<span class="flw-chip" data-cp-idx="${idx}" data-cp-id="${it.flower_id}">
+      ${esc(flowerName(it.flower_id))} ×<input type="number" min="1" class="flw-target" data-cp-target="${idx}" value="${it.target_count}" title="目标库存数量" />
+      <button type="button" class="flw-x" data-cp-remove="${idx}" aria-label="移除">×</button>
+    </span>`).join("") : '<span class="flw-empty">未选择特需花朵（搜索花名或编号添加）</span>';
+  return `<div class="field-ctrl"><div class="flw-sel flw-custom" data-customflowers data-cppath="${esc(path)}">
+    <div class="flw-chips">${chips}</div>
+    <input class="flw-search" type="text" placeholder="搜索花名 / 编号添加特需花朵…" autocomplete="off" />
+    ${flowerDropHtml()}
+    <input type="hidden" data-cp-value value="${esc(JSON.stringify(arr))}" />
+  </div></div>`;
+}
+function pickerTypeLabel(type, id) {
+  const n = Number(id);
+  if (type === "flowers") return flowerName(n);
+  if (type === "flower_arts") {
+    const map = state.catalogs?.flowerArts || {};
+    return map[String(n)] || map[n] || `花艺#${n}`;
+  }
+  return itemLabel(n);
+}
+function pickerChipsHtml(type, ids) {
+  const arr = (Array.isArray(ids) ? ids : []).map(Number).filter((n) => Number.isFinite(n) && n > 0);
+  if (!arr.length) return '<span class="flw-empty">未选择（搜索名称或编号添加）</span>';
+  return arr.map((id) => `<span class="flw-chip" data-pick-id="${id}">${esc(pickerTypeLabel(type, id))}
+    <button type="button" class="flw-x" data-pick-remove="${id}" aria-label="移除">×</button></span>`).join("");
+}
+function pickerEditorHtml(path, cur, type, placeholder) {
+  const arr = (Array.isArray(cur) ? cur : []).map(Number).filter((n) => Number.isFinite(n) && n > 0);
+  const ph = placeholder || (type === "flower_arts" ? "搜索花艺名称 / 编号添加…" : type === "elves" ? "搜索花灵名称 / 编号添加…" : "搜索物品名称 / 编号添加…");
+  return `<div class="field-ctrl"><div class="flw-sel" data-picker data-pickpath="${esc(path)}" data-picktype="${esc(type)}">
+    <div class="flw-chips">${pickerChipsHtml(type, arr)}</div>
+    <input class="flw-search" type="text" placeholder="${esc(ph)}" autocomplete="off" />
+    ${flowerDropHtml()}
+  </div></div>`;
+}
+function renderPickerDrop(drop, { list, total, q, hasMore, selected }) {
+  const sel = new Set((selected || []).map(Number));
+  const head = q ? `搜索「${esc(q)}」匹配 ${total} 个` : `共 ${total} 个`;
+  const more = hasMore ? ` · 已加载 ${list.length} 个，滚动加载更多` : "";
+  const hint = `<div class="flw-hint">${head}${more}</div>`;
+  if (!list.length) { drop.innerHTML = `${hint}<div class="flw-empty">无匹配项</div>`; drop.classList.remove("hide"); return; }
+  drop.innerHTML = hint + list.map((o) => {
+    const on = sel.has(Number(o.id));
+    return `<button type="button" class="flw-opt ${on ? "on" : ""}" data-pick-opt="${o.id}">
+      <span>${esc(o.label)}${on ? " ✓" : ""}</span><span class="q">${esc(o.sub || `#${o.id}`)}</span></button>`;
+  }).join("");
+  drop.classList.remove("hide");
+}
+/** 搜索 + 懒加载分页选择器（>200 项走服务端分页，输入关键字即时过滤） */
+function bindPicker(ed, { type, onPick, selected = () => [], pickerMode = "" } = {}) {
+  const input = $(".flw-search", ed);
+  const drop = $(".flw-drop", ed);
+  if (!input || !drop) return;
+  let reqSeq = 0, loading = false, offset = 0, total = 0, hasMore = false, list = [], timer = null, lastQ = "";
+  const load = async (reset) => {
+    const q = String(input.value || "").trim();
+    if (reset) { offset = 0; list = []; }
+    else if (loading || !hasMore) return;
+    const seq = ++reqSeq;
+    loading = true;
+    try {
+      const qs = new URLSearchParams({ type, q, offset: String(offset), limit: "60" });
+      const d = await api(`/api/v2/catalogs/options?${qs}`);
+      if (seq !== reqSeq) return;
+      const got = d.items || [];
+      list = reset ? got : list.concat(got);
+      total = Number(d.total) || 0;
+      hasMore = !!d.hasMore;
+      offset = list.length;
+      lastQ = q;
+      if (reset) drop.scrollTop = 0;
+      renderPickerDrop(drop, { list, total, q, hasMore, selected: selected() });
+    } catch (e) {
+      if (seq === reqSeq) {
+        drop.innerHTML = `<div class="flw-hint">选项加载失败：${esc(String(e.message || e).slice(0, 80))}</div>`;
+        drop.classList.remove("hide");
+      }
+    } finally { if (seq === reqSeq) loading = false; }
+  };
+  input.addEventListener("focus", () => load(true));
+  input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => load(true), 200); });
+  input.addEventListener("blur", () => setTimeout(() => drop.classList.add("hide"), 180));
+  drop.addEventListener("mousedown", (ev) => ev.preventDefault());
+  drop.addEventListener("scroll", () => {
+    if (loading || !hasMore) return;
+    if (drop.scrollTop + drop.clientHeight >= drop.scrollHeight - 40) load(false);
+  });
+  drop.addEventListener("click", (ev) => {
+    const opt = ev.target.closest("[data-pick-opt]");
+    if (!opt) return;
+    ev.preventDefault();
+    const id = Number(opt.dataset.pickOpt);
+    if (!Number.isFinite(id) || id <= 0) return;
+    if (pickerMode === "multi") {
+      // 多选：保持下拉打开便于连续选择；已选中的点击取消
+      onPick(id);
+    } else {
+      onPick(id);
+      drop.classList.add("hide");
+    }
+  });
+  ed._refreshPicker = () => {
+    if (!drop.classList.contains("hide"))
+      renderPickerDrop(drop, { list, total, q: lastQ, hasMore, selected: selected() });
+  };
+}
+function subLabel(key) {
+  return { enabled: "开启", keep_stock: "保留库存", priority: "优先级", count: "数量", target_count: "目标数量" }[key] || key;
+}
+function objectFieldHtml(path, obj) {
+  const isItemRules = /\.item_rules$/.test(path) && !/shop_item_rules$/.test(path);
+  if (isItemRules) {
+    const keys = Object.keys(obj || {}).sort((a, b) => {
+      const ra = obj[a] || {}, rb = obj[b] || {};
+      return Number(ra.priority ?? 0) - Number(rb.priority ?? 0) || Number(a) - Number(b);
+    });
+    const rows = keys.map((k) => {
+      const r = obj[k] || {};
+      return `<label class="rule-row" data-rulekey="${esc(k)}">
+        <input type="checkbox" data-rulefield="enabled" ${r.enabled ? "checked" : ""} />
+        <span class="rule-name">${esc(itemLabel(k))}</span>
+        <span class="rule-mini">保留 <input type="number" min="0" data-rulefield="keep_stock" value="${Number(r.keep_stock ?? 0)}" /></span>
+        <span class="rule-mini">顺序 <input type="number" data-rulefield="priority" value="${Number(r.priority ?? 0)}" /></span>
+      </label>`;
+    }).join("");
+    return `<div class="field-ctrl"><div class="rule-editor" data-ruleeditor data-rulepath="${esc(path)}">
+      ${rows || '<div class="muted small">暂无可配置物品规则</div>'}
+      <div class="flw-sel flw-pick-add" data-picker data-pickmode="itemrules" data-picktype="items" data-ruleaddpath="${esc(path)}">
+        <input class="flw-search" type="text" placeholder="搜索物品名称 / 编号添加规则…" autocomplete="off" />
+        ${flowerDropHtml()}
+      </div>
+    </div></div>`;
+  }
+  // 公会商店商品规则：物品 ID 通过搜索选择（不要求手敲编号）
+  if (/\.shop_item_rules$/.test(path)) {
+    const keys = Object.keys(obj || {}).sort((a, b) => {
+      const ra = obj[a] && typeof obj[a] === "object" ? obj[a] : {};
+      const rb = obj[b] && typeof obj[b] === "object" ? obj[b] : {};
+      return Number(ra.priority ?? 0) - Number(rb.priority ?? 0) || Number(a) - Number(b);
+    });
+    const rows = keys.map((k) => {
+      const raw = obj[k];
+      const rec = raw && typeof raw === "object" ? raw : {};
+      const enabled = raw && typeof raw === "object" ? !!rec.enabled : !!raw;
+      return `<div class="rule-row" data-objitemkey="${esc(k)}">
+        <input type="checkbox" data-objitemfield="enabled" ${enabled ? "checked" : ""} />
+        <span class="rule-name">${esc(itemLabel(k))}</span>
+        <span class="rule-mini">顺序 <input type="number" data-objitemfield="priority" value="${Number(rec.priority ?? 0)}" /></span>
+        <button type="button" class="flw-x" data-objitem-remove="${esc(k)}" aria-label="移除">×</button>
+      </div>`;
+    }).join("");
+    return `<div class="field-ctrl"><div class="rule-editor" data-objrules data-objrulepath="${esc(path)}">
+      ${rows || '<div class="muted small">当前为空（在下方搜索物品添加）</div>'}
+      <div class="flw-sel flw-pick-add" data-picker data-pickmode="objrules" data-picktype="items">
+        <input class="flw-search" type="text" placeholder="搜索物品名称 / 编号添加商品…" autocomplete="off" />
+        ${flowerDropHtml()}
+      </div>
+    </div></div>`;
+  }
+  const keys = Object.keys(obj || {});
+  const rows = keys.map((k) => {
+    const val = obj[k];
+    let label = String(k);
+    if (/race_priority$/.test(path)) label = `${RACE_PRIORITY_LABELS[k] || k}（${k}）`;
+    if (val && typeof val === "object" && !Array.isArray(val)) {
+      const subs = Object.entries(val).map(([sk, sv]) => {
+        const kind = typeof sv === "boolean" ? "bool" : typeof sv === "number" ? "number" : "text";
+        const input = kind === "bool"
+          ? `<input type="checkbox" data-objkind="bool" data-objkey="${esc(k)}" data-objsub="${esc(sk)}" ${sv ? "checked" : ""} />`
+          : kind === "number"
+            ? `<input type="number" step="any" data-objkind="number" data-objkey="${esc(k)}" data-objsub="${esc(sk)}" value="${esc(sv)}" />`
+            : `<input type="text" data-objkind="text" data-objkey="${esc(k)}" data-objsub="${esc(sk)}" value="${esc(sv == null ? "" : sv)}" />`;
+        return `<span class="rule-mini">${esc(subLabel(sk))} ${input}</span>`;
+      }).join(" ");
+      return `<div class="rule-row" data-objkeyrow="${esc(k)}"><span class="rule-name">${esc(label)}</span>${subs}</div>`;
+    }
+    const kind = typeof val === "boolean" ? "bool" : typeof val === "number" ? "number" : Array.isArray(val) ? "array" : "text";
+    const input = kind === "bool"
+      ? `<input type="checkbox" data-objkind="bool" data-objkey="${esc(k)}" ${val ? "checked" : ""} />`
+      : kind === "number"
+        ? `<input type="number" step="any" data-objkind="number" data-objkey="${esc(k)}" value="${esc(val)}" />`
+        : kind === "array"
+          ? `<input type="text" data-objkind="array" data-objkey="${esc(k)}" value="${esc((val || []).join(","))}" placeholder="逗号分隔" />`
+          : `<input type="text" data-objkind="text" data-objkey="${esc(k)}" value="${esc(val == null ? "" : val)}" />`;
+    return `<div class="rule-row" data-objkeyrow="${esc(k)}"><span class="rule-name">${esc(label)}</span>${input}</div>`;
+  }).join("");
+  const addHint = /task_priority$/.test(path)
+    ? "键填任务执行器名称，值开启/关闭该执行器"
+    : /shop_item_rules$/.test(path) ? "键填商品物品 ID 或名称，值填优先级/保留数量" : "键值对";
+  return `<div class="field-ctrl"><div class="rule-editor" data-objeditor data-objpath="${esc(path)}">
+    ${rows || '<div class="muted small">当前为空（尚未配置）</div>'}
+    <div class="obj-add">
+      <input type="text" class="obj-add-key" placeholder="${esc(addHint)}" />
+      <select class="obj-add-type"><option value="number">数字</option><option value="bool">开关</option><option value="text">文本</option></select>
+      <button type="button" class="btn btn-ghost btn-sm" data-obj-add>添加</button>
+    </div>
+  </div></div>`;
+}
+
 function fieldControl(card, f) {
   const v = getPath(state.config, f.path);
   const paid = isPaidField(f) ? '<span class="badge badge-warn">付费/消耗 · 默认关</span>' : "";
   let ctrl;
   if (typeof v === "boolean" || (v === undefined && /^(enable|auto|is_|use_|open)/.test(f.path.split(".").pop()))) {
     ctrl = `<div class="field-ctrl narrow"><span class="switch"><input type="checkbox" data-path="${esc(f.path)}" data-type="bool" ${v ? "checked" : ""}><span class="track"></span></span></div>`;
+  } else if (Array.isArray(v) && FLOWER_FIELD_RE.test(f.path)) {
+    ctrl = flowerEditorHtml(f.path, v);
+  } else if (CUSTOM_FLOWER_FIELD_RE.test(f.path)) {
+    ctrl = customFlowersHtml(f.path, v);
+  } else if (ID_PICKER_FIELD_TYPE[f.path]) {
+    ctrl = pickerEditorHtml(f.path, Array.isArray(v) ? v : [], ID_PICKER_FIELD_TYPE[f.path]);
+  } else if (v && typeof v === "object" && !Array.isArray(v)) {
+    ctrl = objectFieldHtml(f.path, v);
   } else if (Array.isArray(v) && f.options?.length) {
     ctrl = `<div class="field-ctrl"><div class="option-chips">${f.options.map((o) => `
       <button type="button" class="chip ${v.map(String).includes(String(o.value)) ? "active" : ""}"
@@ -403,6 +704,313 @@ function fieldControl(card, f) {
   return `<div class="field-row">
     <div class="field-info"><div class="field-label">${esc(f.label)}${paid}</div>
     ${f.tooltip ? `<div class="field-tip">${esc(f.tooltip)}</div>` : ""}</div>${ctrl}</div>`;
+}
+function customFlowerChipsHtml(arr) {
+  if (!arr.length) return '<span class="flw-empty">未选择特需花朵（搜索花名或编号添加）</span>';
+  return arr.map((it, idx) => `<span class="flw-chip" data-cp-idx="${idx}" data-cp-id="${it.flower_id}">
+    ${esc(flowerName(it.flower_id))} ×<input type="number" min="1" class="flw-target" data-cp-target="${idx}" value="${Math.max(1, Number(it.target_count) || 1)}" title="目标库存数量" />
+    <button type="button" class="flw-x" data-cp-remove="${idx}" aria-label="移除">×</button>
+  </span>`).join("");
+}
+function renderFlowerDrop(drop, input, excludeSet) {
+  const all = state._flowerList || [];
+  const q = String(input.value || "").trim();
+  const matched = searchFlowerList(q).filter((f) => !excludeSet || !excludeSet.has(Number(f.id)));
+  const hint = q
+    ? `搜索「${esc(q)}」匹配 ${matched.length} 种 / 共 ${all.length} 种`
+    : `共 ${all.length} 种鲜花（按编号排序，显示前 ${matched.length} 种；输入花名或编号可搜索全部）`;
+  if (!matched.length) { drop.innerHTML = `<div class="flw-hint">${hint}</div><div class="flw-empty">无匹配鲜花</div>`; }
+  else {
+    drop.innerHTML = `<div class="flw-hint">${hint}</div>` + matched.map((f) =>
+      `<button type="button" class="flw-opt" data-flw-opt="${f.id}"><span>${esc(f.name)}</span><span class="q">#${f.id}</span></button>`).join("");
+  }
+  drop.classList.remove("hide");
+  drop.scrollTop = 0;
+}
+function bindConfigEditors(root) {
+  // 1) 鲜花多选（搜索下拉 + chips），写回数组 field
+  $$("[data-flowersel]", root).forEach((ed) => {
+    const path = ed.dataset.flwpath;
+    const input = $(".flw-search", ed);
+    const drop = $(".flw-drop", ed);
+    const hidden = $("[data-flw-value]", ed);
+    const currentIds = () => String(hidden.value || "").split(",").map(Number).filter((n) => Number.isFinite(n) && n > 0);
+    const commit = (ids) => {
+      const uniq = [...new Set(ids.map(Number).filter((n) => Number.isFinite(n) && n > 0))];
+      hidden.value = uniq.join(",");
+      $(".flw-chips", ed).innerHTML = flowerChipsHtml(uniq);
+      setPath(state.config, path, uniq);
+      markDirty();
+    };
+    input.addEventListener("focus", () => renderFlowerDrop(drop, input, new Set(currentIds())));
+    input.addEventListener("input", () => renderFlowerDrop(drop, input, new Set(currentIds())));
+    input.addEventListener("blur", () => setTimeout(() => drop.classList.add("hide"), 180));
+    drop.addEventListener("mousedown", (ev) => ev.preventDefault());
+    ed.addEventListener("click", (ev) => {
+      const rm = ev.target.closest("[data-flw-remove]");
+      if (rm) { ev.preventDefault(); commit(currentIds().filter((x) => x !== Number(rm.dataset.flwRemove))); return; }
+      const opt = ev.target.closest("[data-flw-opt]");
+      if (opt) {
+        ev.preventDefault();
+        const id = Number(opt.dataset.flwOpt);
+        const ids = currentIds();
+        if (!ids.includes(id)) ids.push(id);
+        commit(ids);
+        input.value = "";
+        drop.classList.add("hide");
+      }
+    });
+  });
+  // 2) 特需花朵 [{flower_id,target_count}]
+  $$("[data-customflowers]", root).forEach((ed) => {
+    const path = ed.dataset.cppath;
+    const input = $(".flw-search", ed);
+    const drop = $(".flw-drop", ed);
+    const hidden = $("[data-cp-value]", ed);
+    const readArr = () => { try { const a = JSON.parse(hidden.value || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } };
+    const commit = (arr) => {
+      hidden.value = JSON.stringify(arr);
+      $(".flw-chips", ed).innerHTML = customFlowerChipsHtml(arr);
+      setPath(state.config, path, arr);
+      markDirty();
+    };
+    input.addEventListener("focus", () => renderFlowerDrop(drop, input, new Set(readArr().map((x) => Number(x.flower_id)))));
+    input.addEventListener("input", () => renderFlowerDrop(drop, input, new Set(readArr().map((x) => Number(x.flower_id)))));
+    input.addEventListener("blur", () => setTimeout(() => drop.classList.add("hide"), 180));
+    drop.addEventListener("mousedown", (ev) => ev.preventDefault());
+    ed.addEventListener("change", (ev) => {
+      const t = ev.target.closest("[data-cp-target]");
+      if (!t) return;
+      const idx = Number(t.dataset.cpTarget);
+      const arr = readArr();
+      if (arr[idx]) { arr[idx].target_count = Math.max(1, Number(t.value) || 1); commit(arr); }
+    });
+    ed.addEventListener("click", (ev) => {
+      const rm = ev.target.closest("[data-cp-remove]");
+      if (rm) { ev.preventDefault(); commit(readArr().filter((_, i) => i !== Number(rm.dataset.cpRemove))); return; }
+      const opt = ev.target.closest("[data-flw-opt]");
+      if (opt) {
+        ev.preventDefault();
+        const id = Number(opt.dataset.flwOpt);
+        const arr = readArr();
+        if (!arr.some((x) => Number(x.flower_id) === id)) arr.push({ flower_id: id, target_count: 1 });
+        commit(arr);
+        input.value = "";
+        drop.classList.add("hide");
+      }
+    });
+  });
+  // 3) item_rules（材料精炼 / 背包使用）：{id:{enabled,keep_stock,priority}}
+  $$("[data-ruleeditor]", root).forEach((ed) => {
+    const path = ed.dataset.rulepath;
+    ed.addEventListener("change", (ev) => {
+      const ctrl = ev.target.closest("[data-rulefield]");
+      const row = ctrl && ctrl.closest("[data-rulekey]");
+      if (!ctrl || !row) return;
+      const key = row.dataset.rulekey;
+      const field = ctrl.dataset.rulefield;
+      const obj = clone(getPath(state.config, path) || {});
+      const rule = obj[key] && typeof obj[key] === "object" ? obj[key] : { enabled: false, keep_stock: 0, priority: 0 };
+      if (field === "enabled") rule.enabled = !!ctrl.checked;
+      else rule[field] = Number(ctrl.value) || 0;
+      obj[key] = rule;
+      setPath(state.config, path, obj);
+      markDirty();
+    });
+  });
+  // 4) 通用对象（task_priority / race_priority / shop_item_rules 等）
+  $$("[data-objeditor]", root).forEach((ed) => {
+    const path = ed.dataset.objpath;
+    ed.addEventListener("change", (ev) => {
+      const ctrl = ev.target.closest("[data-objkey]");
+      if (!ctrl) return;
+      const key = ctrl.dataset.objkey;
+      const sub = ctrl.dataset.objsub;
+      const kind = ctrl.dataset.objkind;
+      let val;
+      if (kind === "bool") val = !!ctrl.checked;
+      else if (kind === "number") val = Number(ctrl.value) || 0;
+      else if (kind === "array") val = String(ctrl.value || "").split(/[,，\s]+/).filter(Boolean).map((x) => (Number.isFinite(Number(x)) ? Number(x) : x));
+      else val = ctrl.value;
+      const obj = clone(getPath(state.config, path) || {});
+      if (sub) {
+        const cur = obj[key] && typeof obj[key] === "object" ? obj[key] : {};
+        cur[sub] = val;
+        obj[key] = cur;
+      } else obj[key] = val;
+      setPath(state.config, path, obj);
+      markDirty();
+    });
+    ed.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-obj-add]");
+      if (!btn) return;
+      const keyEl = $(".obj-add-key", ed);
+      const typeEl = $(".obj-add-type", ed);
+      const k = String(keyEl?.value || "").trim();
+      if (!k) return;
+      const type = typeEl?.value || "number";
+      let val = type === "number" ? 0 : type === "bool" ? true : "";
+      const obj = clone(getPath(state.config, path) || {});
+      if (/\.item_rules$/.test(path)) val = { enabled: true, keep_stock: 0, priority: 0 };
+      obj[k] = val;
+      setPath(state.config, path, obj);
+      markDirty();
+      renderSettings();
+    });
+  });
+  // 5) 可搜索下拉选择器：花艺配方/花灵/物品（服务端分页懒加载 + 关键字搜索）
+  $$("[data-picker]", root).forEach((ed) => {
+    const mode = ed.dataset.pickmode || "";
+    const type = ed.dataset.picktype || "items";
+    if (mode === "itemrules" || mode === "objrules") {
+      // 向对象型规则表添加一项：{enabled, keep_stock?, priority}
+      const owner = ed.closest("[data-objrulepath]") || ed.closest("[data-rulepath]") || ed;
+      const path = mode === "itemrules" ? (ed.dataset.ruleaddpath || owner.dataset.rulepath || "") : (owner.dataset.objrulepath || "");
+      if (!path) return;
+      const readObj = () => clone(getPath(state.config, path) || {});
+      bindPicker(ed, {
+        type,
+        pickerMode: "single",
+        selected: () => Object.keys(readObj()).map(Number),
+        onPick: (id) => {
+          const obj = readObj();
+          if (obj[String(id)]) return;
+          obj[String(id)] = mode === "itemrules"
+            ? { enabled: true, keep_stock: 100, priority: 0 }
+            : { enabled: true, priority: 0 };
+          setPath(state.config, path, obj);
+          markDirty();
+          renderSettings();
+        },
+      });
+      return;
+    }
+    if (mode === "multi" || ed.dataset.pickpath) {
+      const path = ed.dataset.pickpath;
+      if (!path) return;
+      const current = () => {
+        const v = getPath(state.config, path);
+        return (Array.isArray(v) ? v : []).map(Number).filter((n) => Number.isFinite(n) && n > 0);
+      };
+      const commit = (ids) => {
+        const uniq = [...new Set(ids.map(Number).filter((n) => Number.isFinite(n) && n > 0))];
+        setPath(state.config, path, uniq);
+        const chips = $(".flw-chips", ed);
+        if (chips) chips.innerHTML = pickerChipsHtml(type, uniq);
+        markDirty();
+      };
+      bindPicker(ed, {
+        type,
+        pickerMode: "multi",
+        selected: current,
+        onPick: (id) => {
+          const ids = current();
+          const idx = ids.indexOf(id);
+          if (idx >= 0) ids.splice(idx, 1);
+          else ids.push(id);
+          commit(ids);
+          if (ed._refreshPicker) ed._refreshPicker();
+        },
+      });
+      ed.addEventListener("click", (ev) => {
+        const rm = ev.target.closest("[data-pick-remove]");
+        if (!rm) return;
+        ev.preventDefault();
+        commit(current().filter((x) => x !== Number(rm.dataset.pickRemove)));
+        if (ed._refreshPicker) ed._refreshPicker();
+      });
+    }
+  });
+  // 6) 公会商店商品规则（shop_item_rules）：{物品ID: {enabled, priority}}
+  $$("[data-objrules]", root).forEach((ed) => {
+    const path = ed.dataset.objrulepath;
+    if (!path) return;
+    ed.addEventListener("change", (ev) => {
+      const ctrl = ev.target.closest("[data-objitemfield]");
+      const row = ctrl && ctrl.closest("[data-objitemkey]");
+      if (!ctrl || !row) return;
+      const key = row.dataset.objitemkey;
+      const field = ctrl.dataset.objitemfield;
+      const obj = clone(getPath(state.config, path) || {});
+      const raw = obj[key];
+      const rec = raw && typeof raw === "object" ? raw : { enabled: !!raw, priority: 0 };
+      if (field === "enabled") rec.enabled = !!ctrl.checked;
+      else rec[field] = Number(ctrl.value) || 0;
+      obj[key] = rec;
+      setPath(state.config, path, obj);
+      markDirty();
+    });
+    ed.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-objitem-remove]");
+      if (!btn) return;
+      ev.preventDefault();
+      const key = btn.dataset.objitemRemove;
+      const obj = clone(getPath(state.config, path) || {});
+      delete obj[key];
+      setPath(state.config, path, obj);
+      markDirty();
+      renderSettings();
+    });
+  });
+}
+function systemSettingsCardHtml() {
+  return `<div class="card system-card" id="system-settings">
+    <div class="module-head" style="cursor:default">
+      <div class="titles">
+        <div class="module-title">系统设置</div>
+        <div class="module-desc">更新游戏数据：花表（品质/竞赛分）来自参考站，物品名来自游戏静态配置；写入后即时生效。</div>
+      </div>
+    </div>
+    <div class="row-flex">
+      <button class="btn btn-ghost btn-sm" id="update-game-data">更新游戏数据</button>
+      <span class="muted small" id="game-data-status">读取上次更新信息…</span>
+    </div>
+  </div>`;
+}
+function gameDataStatusText(st) {
+  const m = st && st.meta;
+  if (!m) return "尚未更新过游戏数据";
+  const fl = m.flowers || {}, it = m.items || {};
+  const itemsTxt = it.updated ? `物品 ${fmt(it.count)} 条` : `物品未更新（${it.reason || "无静态配置"}）`;
+  return `上次更新 ${fmtTime(m.updatedAt)} · 花 ${fmt(fl.count)} 条（竞赛分 ${fmt(fl.scoreKnown)}/${fmt(fl.count)}）· ${itemsTxt}`;
+}
+async function loadGameDataStatus() {
+  const el = $("#game-data-status");
+  if (!el) return;
+  if (DEMO) { el.textContent = "演示模式不读取"; return; }
+  try {
+    const st = await api("/api/v2/system/game-data");
+    const cur = $("#game-data-status");
+    if (cur) cur.textContent = gameDataStatusText(st);
+  } catch (e) {
+    const cur = $("#game-data-status");
+    if (cur) cur.textContent = "状态读取失败：" + e.message;
+  }
+}
+function bindSystemSettings() {
+  const btn = $("#update-game-data");
+  if (!btn) return;
+  btn.addEventListener("click", async () => {
+    if (DEMO) return toast("演示模式不更新游戏数据");
+    if (!confirm("从参考站与游戏静态配置更新游戏数据（flowers.json / items.json）？更新后对新一轮任务生效。")) return;
+    const old = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "更新中…";
+    try {
+      const r = await api("/api/v2/system/update-game-data", { method: "POST" });
+      const fl = r.flowers || {}, it = r.items || {};
+      const itemTxt = it.updated ? `物品 ${it.count} 条` : "物品沿用现有文件";
+      toast(`游戏数据已更新：花 ${fl.count} 条（有竞赛分 ${fl.scoreKnown}），${itemTxt}`);
+      const cur = $("#game-data-status");
+      if (cur) cur.textContent = gameDataStatusText({ meta: r });
+    } catch (e) {
+      toast("更新失败：" + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = old;
+    }
+  });
+  loadGameDataStatus();
 }
 function renderSettings() {
   const el = $("#view-settings");
@@ -439,6 +1047,7 @@ function renderSettings() {
         <span class="muted small">保存后下一轮生效；「付费/消耗」项默认关闭，开启前请确认预算。</span>
       </div>
     </div>
+    ${systemSettingsCardHtml()}
     ${cards.length ? GROUPS.filter(([k]) => k !== "all" && byGroup[k]).map(([k, label]) => `
       <div class="group-title"><span>${label}</span>
         <span class="group-batch">
@@ -547,7 +1156,9 @@ function renderSettings() {
       state.config = null; toast("已恢复默认"); loadSettings();
     } catch (e) { toast(e.message); }
   });
+  bindConfigEditors(el);
   markDirty();
+  bindSystemSettings();
 }
 function diffPaths(a, b, prefix = "", out = []) {
   const keys = new Set([...Object.keys(a || {}), ...Object.keys(b || {})]);
@@ -1060,6 +1671,8 @@ function demoApi(path, opts = {}) {
     autoStart: true, hasBundle: true, run: { id: 100 + id, status: "running", startedAt: Date.now() - 36e5 },
     sessionReady: true, modules: { enabled: 62, total: 70 },
     land: { total: 64, ripe: 8, growing: 44, needWater: 4, empty: 8 },
+    videoDouble: { active: id === 1, endAt: Date.now() + (id === 1 ? 5400000 : 0), remainMs: id === 1 ? 5400000 : 0 },
+    todayOrders: { customer: id === 1 ? 12 : 3 },
     today: [
       { key: "gld", label: "金币", day: gold }, { key: "exp", label: "经验", day: 86400 },
       { key: "flower_harvest_num", label: "收花数", day: 512 }, { key: "dmd", label: "钻石", day: 36 },
@@ -1067,6 +1680,13 @@ function demoApi(path, opts = {}) {
   });
   const accountsDemo = [acct(1, "s1234.示例花园", "demo1", 1234, 486200), acct(2, "s5678.示例小院", "demo2", 5678, 312750)];
   if (path === "/api/v2/auth/me") return { user: { id: 1, username: "演示用户", role: "admin" }, version: "2.1.0", scheduler: true };
+  if (path === "/api/v2/catalogs") return {
+    flowers: [
+      { id: 23001, name: "白百合", quality: 1 }, { id: 23002, name: "康乃馨", quality: 1 },
+      { id: 23003, name: "铃兰", quality: 1 }, { id: 23004, name: "黄百合", quality: 1 },
+    ],
+    items: { 954: "随机药剂", 955: "随机肥料", 1401: "初级花之精粹" },
+  };
   if (path === "/api/v2/presets") return { presets: [
     { key: "full", label: "🌕 全自动", desc: "常用模块全开，付费项不开。", modules: 62 },
     { key: "planting", label: "🌱 只种花", desc: "只种花培育。", modules: 10 },

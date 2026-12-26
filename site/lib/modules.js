@@ -424,6 +424,8 @@ registerModule("salary", "每日工资", async ({ session, log, opts }) => {
 require("./modules2");
 /* 第三批：活动/花市/培育/珍珠/喵屋/订单等全参数落地（同 id 覆盖 modules2 的实现） */
 require("./modules3");
+/* 支付宝渠道礼包（日/周/月，独立 HTTP 接口，不依赖游戏会话） */
+require("./modules-alipaygift");
 
 /* ---------------------------------------------------------------- 心跳 */
 

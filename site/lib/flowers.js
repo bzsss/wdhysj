@@ -11,6 +11,11 @@ const path = require("node:path");
 
 let CACHE = null;
 
+/** 清缓存（更新 data/flowers.json 后调用） */
+function clearCache() {
+  CACHE = null;
+}
+
 function load() {
   if (CACHE) return CACHE;
   const file = path.join(__dirname, "..", "data", "flowers.json");
@@ -98,4 +103,4 @@ function filter(pool, rule = {}) {
   });
 }
 
-module.exports = { load, info, name, quality, score, fromBag, filter };
+module.exports = { load, info, name, quality, score, fromBag, filter, clearCache };

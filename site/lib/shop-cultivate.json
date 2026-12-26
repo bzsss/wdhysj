@@ -1,0 +1,637 @@
+{
+ "source": "g-data.69b61.text c_shop_cultivate (681 rows decoded 64 + meta)",
+ "autoRefreshSeconds": 9000,
+ "freeRefreshTimes": 3,
+ "items": [
+  {
+   "shopId": 10001,
+   "itemId": 1401,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 3200,
+   "limit": 1,
+   "unlockLvl": 1,
+   "sort": 1
+  },
+  {
+   "shopId": 10101,
+   "itemId": 1401,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 6400,
+   "limit": 1,
+   "unlockLvl": 1,
+   "sort": 1
+  },
+  {
+   "shopId": 10002,
+   "itemId": 1402,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 4200,
+   "limit": 1,
+   "unlockLvl": 1,
+   "sort": 2
+  },
+  {
+   "shopId": 10102,
+   "itemId": 1402,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 8400,
+   "limit": 1,
+   "unlockLvl": 1,
+   "sort": 2
+  },
+  {
+   "shopId": 10003,
+   "itemId": 1403,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 5000,
+   "limit": 1,
+   "unlockLvl": 5,
+   "sort": 3
+  },
+  {
+   "shopId": 10103,
+   "itemId": 1403,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 10000,
+   "limit": 1,
+   "unlockLvl": 5,
+   "sort": 3
+  },
+  {
+   "shopId": 10004,
+   "itemId": 1404,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 5600,
+   "limit": 1,
+   "unlockLvl": 15,
+   "sort": 4
+  },
+  {
+   "shopId": 10104,
+   "itemId": 1404,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 11200,
+   "limit": 1,
+   "unlockLvl": 15,
+   "sort": 4
+  },
+  {
+   "shopId": 10005,
+   "itemId": 1405,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 6600,
+   "limit": 1,
+   "unlockLvl": 25,
+   "sort": 5
+  },
+  {
+   "shopId": 10105,
+   "itemId": 1405,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 13200,
+   "limit": 1,
+   "unlockLvl": 25,
+   "sort": 5
+  },
+  {
+   "shopId": 10006,
+   "itemId": 1406,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 8000,
+   "limit": 1,
+   "unlockLvl": 35,
+   "sort": 6
+  },
+  {
+   "shopId": 10106,
+   "itemId": 1406,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 16000,
+   "limit": 1,
+   "unlockLvl": 35,
+   "sort": 6
+  },
+  {
+   "shopId": 10008,
+   "itemId": 1409,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 3200,
+   "limit": 1,
+   "unlockLvl": 1,
+   "sort": 8
+  },
+  {
+   "shopId": 10108,
+   "itemId": 1409,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 6400,
+   "limit": 1,
+   "unlockLvl": 1,
+   "sort": 8
+  },
+  {
+   "shopId": 10009,
+   "itemId": 1410,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 4200,
+   "limit": 1,
+   "unlockLvl": 1,
+   "sort": 9
+  },
+  {
+   "shopId": 10109,
+   "itemId": 1410,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 8400,
+   "limit": 1,
+   "unlockLvl": 1,
+   "sort": 9
+  },
+  {
+   "shopId": 10010,
+   "itemId": 1411,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 5000,
+   "limit": 1,
+   "unlockLvl": 5,
+   "sort": 10
+  },
+  {
+   "shopId": 10110,
+   "itemId": 1411,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 10000,
+   "limit": 1,
+   "unlockLvl": 5,
+   "sort": 10
+  },
+  {
+   "shopId": 10011,
+   "itemId": 1412,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 5600,
+   "limit": 1,
+   "unlockLvl": 5,
+   "sort": 11
+  },
+  {
+   "shopId": 10111,
+   "itemId": 1412,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 11200,
+   "limit": 1,
+   "unlockLvl": 5,
+   "sort": 11
+  },
+  {
+   "shopId": 10012,
+   "itemId": 1413,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 5000,
+   "limit": 1,
+   "unlockLvl": 10,
+   "sort": 12
+  },
+  {
+   "shopId": 10112,
+   "itemId": 1413,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 10000,
+   "limit": 1,
+   "unlockLvl": 10,
+   "sort": 12
+  },
+  {
+   "shopId": 10013,
+   "itemId": 1414,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 6600,
+   "limit": 1,
+   "unlockLvl": 15,
+   "sort": 16
+  },
+  {
+   "shopId": 10113,
+   "itemId": 1414,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 13200,
+   "limit": 1,
+   "unlockLvl": 15,
+   "sort": 16
+  },
+  {
+   "shopId": 10014,
+   "itemId": 1415,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 7500,
+   "limit": 1,
+   "unlockLvl": 25,
+   "sort": 17
+  },
+  {
+   "shopId": 10114,
+   "itemId": 1415,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 15000,
+   "limit": 1,
+   "unlockLvl": 25,
+   "sort": 17
+  },
+  {
+   "shopId": 10015,
+   "itemId": 1416,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 8000,
+   "limit": 1,
+   "unlockLvl": 35,
+   "sort": 18
+  },
+  {
+   "shopId": 10115,
+   "itemId": 1416,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 16000,
+   "limit": 1,
+   "unlockLvl": 35,
+   "sort": 18
+  },
+  {
+   "shopId": 10016,
+   "itemId": 1417,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 8000,
+   "limit": 1,
+   "unlockLvl": 35,
+   "sort": 19
+  },
+  {
+   "shopId": 10116,
+   "itemId": 1417,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 16000,
+   "limit": 1,
+   "unlockLvl": 35,
+   "sort": 19
+  },
+  {
+   "shopId": 10018,
+   "itemId": 1419,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 8000,
+   "limit": 1,
+   "unlockLvl": 20,
+   "sort": 21
+  },
+  {
+   "shopId": 10118,
+   "itemId": 1419,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 16000,
+   "limit": 1,
+   "unlockLvl": 20,
+   "sort": 21
+  },
+  {
+   "shopId": 10019,
+   "itemId": 1420,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 8000,
+   "limit": 1,
+   "unlockLvl": 20,
+   "sort": 22
+  },
+  {
+   "shopId": 10119,
+   "itemId": 1420,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 16000,
+   "limit": 1,
+   "unlockLvl": 20,
+   "sort": 22
+  },
+  {
+   "shopId": 10020,
+   "itemId": 1422,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 3200,
+   "limit": 1,
+   "unlockLvl": 1,
+   "sort": 23
+  },
+  {
+   "shopId": 10120,
+   "itemId": 1422,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 6400,
+   "limit": 1,
+   "unlockLvl": 1,
+   "sort": 23
+  },
+  {
+   "shopId": 10021,
+   "itemId": 1423,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 3200,
+   "limit": 1,
+   "unlockLvl": 1,
+   "sort": 24
+  },
+  {
+   "shopId": 10121,
+   "itemId": 1423,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 6400,
+   "limit": 1,
+   "unlockLvl": 1,
+   "sort": 24
+  },
+  {
+   "shopId": 10022,
+   "itemId": 1424,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 4200,
+   "limit": 1,
+   "unlockLvl": 5,
+   "sort": 25
+  },
+  {
+   "shopId": 10122,
+   "itemId": 1424,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 8400,
+   "limit": 1,
+   "unlockLvl": 5,
+   "sort": 25
+  },
+  {
+   "shopId": 10023,
+   "itemId": 1425,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 5600,
+   "limit": 1,
+   "unlockLvl": 5,
+   "sort": 26
+  },
+  {
+   "shopId": 10123,
+   "itemId": 1425,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 11200,
+   "limit": 1,
+   "unlockLvl": 5,
+   "sort": 26
+  },
+  {
+   "shopId": 10024,
+   "itemId": 1426,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 5000,
+   "limit": 1,
+   "unlockLvl": 15,
+   "sort": 27
+  },
+  {
+   "shopId": 10124,
+   "itemId": 1426,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 10000,
+   "limit": 1,
+   "unlockLvl": 15,
+   "sort": 27
+  },
+  {
+   "shopId": 10025,
+   "itemId": 1427,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 5600,
+   "limit": 1,
+   "unlockLvl": 15,
+   "sort": 28
+  },
+  {
+   "shopId": 10125,
+   "itemId": 1427,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 11200,
+   "limit": 1,
+   "unlockLvl": 15,
+   "sort": 28
+  },
+  {
+   "shopId": 10026,
+   "itemId": 1428,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 6600,
+   "limit": 1,
+   "unlockLvl": 15,
+   "sort": 29
+  },
+  {
+   "shopId": 10126,
+   "itemId": 1428,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 13200,
+   "limit": 1,
+   "unlockLvl": 15,
+   "sort": 29
+  },
+  {
+   "shopId": 10027,
+   "itemId": 1429,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 6600,
+   "limit": 1,
+   "unlockLvl": 25,
+   "sort": 30
+  },
+  {
+   "shopId": 10127,
+   "itemId": 1429,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 13200,
+   "limit": 1,
+   "unlockLvl": 25,
+   "sort": 30
+  },
+  {
+   "shopId": 10028,
+   "itemId": 1430,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 8000,
+   "limit": 1,
+   "unlockLvl": 35,
+   "sort": 31
+  },
+  {
+   "shopId": 10128,
+   "itemId": 1430,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 16000,
+   "limit": 1,
+   "unlockLvl": 35,
+   "sort": 31
+  },
+  {
+   "shopId": 10029,
+   "itemId": 1431,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 8000,
+   "limit": 1,
+   "unlockLvl": 35,
+   "sort": 32
+  },
+  {
+   "shopId": 10129,
+   "itemId": 1431,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 16000,
+   "limit": 1,
+   "unlockLvl": 35,
+   "sort": 32
+  },
+  {
+   "shopId": 10031,
+   "itemId": 1433,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 8000,
+   "limit": 1,
+   "unlockLvl": 20,
+   "sort": 34
+  },
+  {
+   "shopId": 10131,
+   "itemId": 1433,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 16000,
+   "limit": 1,
+   "unlockLvl": 20,
+   "sort": 34
+  },
+  {
+   "shopId": 10032,
+   "itemId": 1434,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 8000,
+   "limit": 1,
+   "unlockLvl": 20,
+   "sort": 35
+  },
+  {
+   "shopId": 10033,
+   "itemId": 1435,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 2500,
+   "limit": 1,
+   "unlockLvl": 1,
+   "sort": 36
+  },
+  {
+   "shopId": 10133,
+   "itemId": 1435,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 5000,
+   "limit": 1,
+   "unlockLvl": 5,
+   "sort": 36
+  },
+  {
+   "shopId": 10034,
+   "itemId": 1436,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 2500,
+   "limit": 1,
+   "unlockLvl": 1,
+   "sort": 37
+  },
+  {
+   "shopId": 10134,
+   "itemId": 1436,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 5000,
+   "limit": 1,
+   "unlockLvl": 5,
+   "sort": 37
+  },
+  {
+   "shopId": 10035,
+   "itemId": 1437,
+   "itemNum": 1,
+   "priceItemId": 11,
+   "priceNum": 2500,
+   "limit": 1,
+   "unlockLvl": 1,
+   "sort": 38
+  },
+  {
+   "shopId": 10135,
+   "itemId": 1437,
+   "itemNum": 2,
+   "priceItemId": 11,
+   "priceNum": 5000,
+   "limit": 1,
+   "unlockLvl": 5,
+   "sort": 38
+  }
+ ]
+}

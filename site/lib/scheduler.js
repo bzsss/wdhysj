@@ -10,6 +10,9 @@ const runner = require("./engine-v2");
 
 const RUNNING = new Map(); // runId -> { acct: AbortController, lastBillAt, billedMinutes }
 
+/** 免计费模式：GARDEN_FREE_BILLING=1 时不扣分钟、不因余额不足拦截启动/自启（自建托管用） */
+const FREE_BILLING = process.env.GARDEN_FREE_BILLING === "1";
+
 const settingInt = (k, d) => Number(getSetting(k, String(d)));
 
 // 抓包目录：游戏在模拟器里跑时，mitm 落盘的 gs-ws.jsonl 会热更新 token
@@ -146,6 +149,7 @@ async function startRun(run) {
 
 /** 每分钟扣费；扣到 0 就中断。有代币先扣代币（billing_transactions 落流水），否则扣 users.minutes */
 function hasBalance(userId) {
+  if (FREE_BILLING) return true;
   const billing = require("./billing");
   const tokens = billing.S.tokensOfUser.all(userId).filter((t) => t.is_enabled);
   if (tokens.some((t) => t.balance_minutes > 0)) return true;
@@ -164,6 +168,10 @@ function bill() {
     // 经营统计随计费周期落库（每分钟）
     try { ctx.stats?.flush(runId); } catch { /* 统计落库失败不阻塞 */ }
     if (now() - ctx.lastBillAt < 60000) continue;
+    if (FREE_BILLING) {
+      ctx.lastBillAt = now();
+      continue;
+    }
 
     const user = q.userById.get(run.user_id);
     if (!user) {

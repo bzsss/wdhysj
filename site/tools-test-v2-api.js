@@ -30,7 +30,7 @@ async function main() {
   dirty.zoo.auto_buy_food = true;
   dirty.guild.build_yuanbao_count = 5;
   const { config, changes } = applyPresetToConfig(dirty, "full");
-  check("预设 full 开启 62 个模块", PRESETS.full.on.length === 62, `got ${PRESETS.full.on.length}`);
+  check("预设 full 开启 63 个模块", PRESETS.full.on.length === 63, `got ${PRESETS.full.on.length}`);
   check("never-on 模块不开", PRESET_NEVER_ON.every((k) => !config.script_modules[k]));
   check("付费开关强制关", PAID_BOOL_PATHS.every((p) =>
     p.split(".").reduce((o, k) => o?.[k], config) !== true));
@@ -58,7 +58,7 @@ async function main() {
     check("验证模式服务启动", up, bootLog.slice(-400));
 
     const health = await (await fetch(`${BASE}/api/v2/health`)).json();
-    check("health 信封", health.ok === true && health.data.version === "2.1.0" && health.data.scheduler === false);
+    check("health 信封", health.ok === true && health.data.version === "2.1.1" && health.data.scheduler === false);
 
     const unauth = await fetch(`${BASE}/api/v2/overview`);
     const unauthBody = await unauth.json();
@@ -75,7 +75,7 @@ async function main() {
     const legacy = await fetch(`${BASE}/legacy/`);
     check("1.x 控制台保留", legacy.ok);
     const schema = await (await fetch(`${BASE}/config-schema.json`)).json();
-    check("config-schema 70 卡", schema.cards.length === 70, `got ${schema.cards.length}`);
+    check("config-schema 71 卡", schema.cards.length === 71, `got ${schema.cards.length}`);
     const noRoute = await fetch(`${BASE}/api/v2/nope`);
     check("未知 API 404 信封", noRoute.status === 404 && (await noRoute.json()).error.code === "NOT_FOUND");
 

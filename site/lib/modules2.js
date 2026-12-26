@@ -389,10 +389,47 @@ registerModule("shareReward", "分享奖励", async ({ session, log, signal, opt
 // 客户端 PVideoDouble._tap_btn_video → UT.share(11,{opType:1}) → usr.share。
 // 块 118 = IVideoDouble{uid:0,videoCnt:1,eTime:2,uTime:3,cTime:4}；eTime 是双倍结束毫秒。
 // c_share[11] 为每日上限 999 次；分享状态块 31.0[11] 的 recvCnt=3、uTime=6。
-registerModule("videoDouble", "双倍金币", async ({ session, log, signal, opts }) => {
+// 看广告失败 / 开启未生效 → 按账号绑定的 Server酱 SendKey（video_double.serverchan_sendkey）推送。
+const serverchan = require("./serverchan");
+const VIDEO_DOUBLE_NOTIFY_COOLDOWN_MS = 30 * 60 * 1000;
+async function notifyVideoDoubleFailure(session, log, account, conf, reason) {
+  const sendKey = String(conf?.serverchan_sendkey || "").trim();
+  if (!sendKey) { log("[videoDouble] 未配置 Server酱 SendKey，跳过失败推送"); return; }
+  const now = Date.now();
+  if (session && session._vdNotifyAt && now - session._vdNotifyAt < VIDEO_DOUBLE_NOTIFY_COOLDOWN_MS) {
+    log("[videoDouble] 失败推送冷却中，跳过（30 分钟内不重复推送）");
+    return;
+  }
+  const name = account?.game_nick || account?.label || account?.game_user || (account?.id != null ? `账号${account.id}` : "账号");
+  const title = `[花园挂机] 双倍金币看广告失败 · ${name}`;
+  const desp = [
+    `账号：${name}`,
+    `时间：${new Date(now).toLocaleString("zh-CN", { hour12: false })}`,
+    `原因：${reason}`,
+    "",
+    "可在控制台「设置 → 双倍金币」检查 Server酱 SendKey 或稍后重试。",
+  ].join("\n");
+  try {
+    const r = await serverchan.sendServerChan({ sendKey, title, description: desp });
+    if (r.ok) {
+      if (session) session._vdNotifyAt = now;
+      log("[videoDouble] 失败通知已通过 Server酱推送");
+    } else {
+      log(`[videoDouble] Server酱推送失败：${r.reason || "未知错误"}`);
+    }
+  } catch (e) {
+    log(`[videoDouble] Server酱推送异常：${String(e?.message || e).slice(0, 60)}`);
+  }
+}
+registerModule("videoDouble", "双倍金币", async ({ session, log, signal, opts, cfg, account }) => {
   if (signal?.aborted) return;
+  const conf = cfg?.video_double || {};
   const state = session.loginData?.["118"];
-  if (!state || typeof state !== "object") { log("[videoDouble] 无双倍金币状态，跳过"); return; }
+  if (!state || typeof state !== "object") {
+    log("[videoDouble] 无双倍金币状态，跳过");
+    await notifyVideoDoubleFailure(session, log, account, conf, "登录态缺少双倍金币状态（块 118），无法确认双倍活动");
+    return;
+  }
   const now = Date.now();
   const end = Number(state["2"] ?? 0);
   if (end > now) { log(`[videoDouble] 双倍金币生效中，剩余 ${Math.ceil((end - now) / 60000)} 分钟`); return; }
@@ -400,11 +437,28 @@ registerModule("videoDouble", "双倍金币", async ({ session, log, signal, opt
   const today = Math.floor((now + 8 * 3600000) / 86400000) * 86400000 - 8 * 3600000;
   const recvCnt = Number(share["6"] ?? 0) >= today ? Number(share["3"] ?? 0) : 0;
   if (recvCnt >= 999) { log("[videoDouble] 今日双倍金币次数已满，跳过"); return; }
-  const v = await step(session, log, "usr.share", { shareId: 11, ext: { opType: 1 } }, "[videoDouble] 开启双倍金币");
-  if (!v) return;
-  const updatedEnd = Number(v["118"]?.["2"] ?? session.loginData?.["118"]?.["2"] ?? 0);
+  let v = null;
+  let errMsg = "";
+  try {
+    v = await session.send("usr.share", { shareId: 11, ext: { opType: 1 } }, 15000);
+    const n = Object.keys(v || {}).length;
+    log(`[videoDouble] 开启双倍金币 → ${n ? n + " 段" : "空"}`);
+  } catch (e) {
+    if (isCriticalSessionError(e)) throw e;
+    if (engine.isDailyLimitMsg(e?.message)) throw e;
+    errMsg = String(e?.message || e).slice(0, 120);
+    log(`[videoDouble] 开启双倍金币失败：${errMsg}`);
+  }
+  if (errMsg) {
+    await notifyVideoDoubleFailure(session, log, account, conf, `看广告开启双倍金币请求失败：${errMsg}`);
+    return;
+  }
+  const updatedEnd = Number(v?.["118"]?.["2"] ?? session.loginData?.["118"]?.["2"] ?? 0);
   if (updatedEnd > Date.now()) log(`[videoDouble] 双倍金币已开启，剩余 ${Math.ceil((updatedEnd - Date.now()) / 60000)} 分钟`);
-  else log("[videoDouble] 请求已返回，未收到双倍到期时间更新");
+  else {
+    log("[videoDouble] 请求已返回，未收到双倍到期时间更新");
+    await notifyVideoDoubleFailure(session, log, account, conf, "看广告请求已返回，但未收到双倍金币到期时间（可能未看完广告/服务端未生效）");
+  }
   await sleep(stepDelay(opts));
 });
 
@@ -1006,7 +1060,17 @@ function cultivatedSet(session) {
   const blk = session?.loginData?.["101"] ?? session?.loginData?.[101];
   const m = blk && (blk["0"] ?? blk[0]);
   if (!m || typeof m !== "object") return null;
-  const ids = Object.keys(m).map(Number).filter((n) => Number.isFinite(n) && n > 0);
+  const ids = [];
+  for (const [k, v] of Object.entries(m)) {
+    if (!v || typeof v !== "object") continue;
+    // ICultivate.status/4：0 待培育、1 培育中、2 已培育。只有 2 才可种。
+    // 兼容旧测试/旧数据的简化形状（无 status 字段时按已培育处理，key 即 flowerId）。
+    const rawStatus = v["4"] ?? v.status;
+    const status = rawStatus === undefined ? 2 : Number(rawStatus);
+    if (status !== 2) continue;
+    const id = Number(v["1"] ?? v.flowerId ?? k);
+    if (Number.isFinite(id) && id > 0) ids.push(id);
+  }
   return ids.length ? new Set(ids) : null;
 }
 
@@ -1050,8 +1114,8 @@ function chunkedCycle(ids, n, chunk = PLANT_MAX_PER_BATCH) {
  * 现在用「注水法」平分：缺口小的先按需满足，剩下的在缺口大的花之间均分，
  * 单一朵最多拿 quota 块，剩余槽位用 fallbackIds 分块轮换补齐。
  */
-function gapFill(gaps, n, fallbackIds) {
-  if (!gaps.length) return chunkedCycle(fallbackIds, n);
+function gapFill(gaps, n, fallbackIds, strict = true) {
+  if (!gaps.length) return strict ? [] : chunkedCycle(fallbackIds, n);
   // 参与本轮的花种数：n/8 → 至少 8 块，避免一株通吃
   const K = Math.max(1, Math.min(gaps.length, Math.ceil(n / PLANT_MAX_PER_BATCH)));
   const picked = gaps.slice(0, K).map((g) => ({ id: g.flower_id, need: Math.max(1, g.need), alloc: 0 }));
@@ -1066,9 +1130,21 @@ function gapFill(gaps, n, fallbackIds) {
     it.alloc = take;
     rem -= take;
   }
+  // 第二轮：把剩余槽位继续分给仍有缺口的花（受 need 上限约束），避免 quota 截断后留空；
+  // 补库存语义下缺口全部满足即停止，不再拿其它花乱填（strict=true）。
+  if (rem > 0 && strict) {
+    for (const it of asc.slice().sort((a, b) => (b.need - b.alloc) - (a.need - a.alloc) || a.id - b.id)) {
+      if (rem <= 0) break;
+      const left = it.need - it.alloc;
+      if (left <= 0) continue;
+      const add = Math.min(left, rem);
+      it.alloc += add;
+      rem -= add;
+    }
+  }
   const out = [];
   for (const p of picked) for (let i = 0; i < p.alloc; i++) out.push(p.id);
-  if (out.length < n) for (const id of chunkedCycle(fallbackIds, n - out.length)) out.push(id);
+  if (out.length < n && !strict) for (const id of chunkedCycle(fallbackIds, n - out.length)) out.push(id);
   return out;
 }
 
@@ -1110,9 +1186,13 @@ function pickSequence(n, pool, conf) {
   if (!asc.length) return [];
 
   if (mode === "specific") {
-    const ids = pick(conf.specific_flower_ids);
-    // 指定花朵为空或全都不可种时，退回库存最少优先，避免直接不种
-    return cycleFill(ids.length ? ids : asc, n);
+    const raw = (conf.specific_flower_ids || []).filter((x) => x !== null && x !== undefined && String(x).trim() !== "");
+    if (!raw.length) return [];
+    const nums = raw.map(Number).filter((n) => Number.isFinite(n) && n > 0);
+    // 只选有效编号；配置了却全部无效（如误填花名）时绝不放回全量花，否则会变成「只种三种却种了别的」。
+    if (!nums.length) return [];
+    const ids = pick(nums);
+    return ids.length ? cycleFill(ids, n) : [];
   }
   if (mode === "quality" || mode === "count") {
     return cycleFill(asc, n);
@@ -1126,7 +1206,8 @@ function pickSequence(n, pool, conf) {
       .filter((p) => p.need > 0)
       .sort((a, b) => b.need - a.need || a.flower_id - b.flower_id);
     const subAsc = byStockAsc(sub).map((p) => p.flower_id);
-    return gaps.length ? gapFill(gaps, n, subAsc) : cycleFill(subAsc, n);
+    // 已达目标库存 → 停止种植，不再轮换其它花
+    return gaps.length ? gapFill(gaps, n, subAsc, true) : [];
   }
 
   // restock（默认）
@@ -1135,10 +1216,8 @@ function pickSequence(n, pool, conf) {
     .map((p) => ({ ...p, need: t > 0 ? t - p.count : 1 }))
     .filter((p) => p.need > 0)
     .sort((a, b) => b.need - a.need || a.flower_id - b.flower_id);
-  if (gaps.length) return gapFill(gaps, n, asc);
-  // 全部已达目标库存：库存最少优先轮换。
-  // 旧实现取「库存最多」那一朵铺满全场 → 64 块地全种同一朵，还可能是不能种的。
-  return cycleFill(asc, n);
+  if (!gaps.length) return []; // 全部已达目标库存：停止，不再轮换种植
+  return gapFill(gaps, n, asc, true);
 }
 
 /** 把批次拆到单批上限以内 */
@@ -1206,6 +1285,121 @@ function planPlanting(emptyLands, pool, conf) {
   }
   if (curL.length) batches.push({ flowerId: curF, landIds: curL });
   return splitBatches(batches);
+}
+
+/**
+ * 采集「做花艺 / 顾客订单」缺的鲜花需求（按已培育花也能种的前提）。
+ * 只返回还缺的数量（背包库存 + 地里已种/已成熟都会抵扣）。
+ * @returns {Map<number, number>} flowerId → 还需种植株数
+ */
+function collectDemandNeeds(session, cfg, landMap) {
+  const demand = new Map();
+  const bag = session.loginData?.["7"]?.["0"]?.["32"] || {};
+  const have = new Map();
+  const addHave = (id, n) => {
+    const fid = Number(id);
+    if (Number.isFinite(fid) && fid > 0 && n > 0) have.set(fid, (have.get(fid) || 0) + n);
+  };
+  for (const [id, n] of Object.entries(bag)) {
+    const fid = Number(id);
+    if (fid >= 23000 && fid < 24000) addHave(fid, Number(n) || 0);
+  }
+  for (const L of Object.values(landMap || {})) {
+    const fid = Number(L?.["0"] ?? 0);
+    if (fid > 0) addHave(fid, 1);
+  }
+
+  const required = new Map(); // flowerId → 至少需要的数量（多来源取最大，避免叠加过量）
+  const raise = (id, n) => {
+    const fid = Number(id);
+    if (!Number.isFinite(fid) || fid <= 0 || n <= 0) return;
+    required.set(fid, Math.max(required.get(fid) || 0, Math.ceil(n)));
+  };
+  // 3) 居民订单：看板（块 105.0.1）内待交订单所需的鲜花（与花艺/顾客订单无关，始终采集）
+  let m3 = null;
+  try { m3 = require("./modules3"); } catch { /* modules3 未加载时跳过配方/居民需求 */ }
+  try {
+    const parseReq = m3?.parseResidentRequirements;
+    const residentMap = session.loginData?.["105"]?.["0"]?.["1"] || {};
+    if (typeof parseReq === "function") {
+      const resNeed = new Map();
+      for (const o of Object.values(residentMap)) {
+        if (!o || typeof o !== "object") continue;
+        if (Number(o["3"] ?? 0) !== 0) continue; // 视频单不做材料需求
+        for (const r of parseReq(o) || []) resNeed.set(r.itemId, (resNeed.get(r.itemId) || 0) + r.need);
+      }
+      for (const [id, n] of resNeed) raise(id, n);
+    }
+  } catch { /* 看板结构异常时忽略居民需求 */ }
+
+  const flowerArtCfg = cfg?.flower_art || {};
+  const customerCfg = cfg?.customer_orders || {};
+  const needRecipes = !!flowerArtCfg.auto_make || !!customerCfg.auto_reject || !!customerCfg.cultivable_only || !!customerCfg.daily_finish_limit;
+  const recipes = needRecipes && m3 && Array.isArray(m3.FLOWER_ART_RECIPES) ? m3.FLOWER_ART_RECIPES : [];
+  const recipeOf = (artId) => recipes.find((r) => r.itemId === Number(artId));
+
+  // 1) 花艺自动制作：选中的配方（或全部）每种至少保证能做 1 件 → 采集缺失花种
+  if (flowerArtCfg.auto_make && recipes.length) {
+    const wanted = new Set((Array.isArray(flowerArtCfg.specified_arts) ? flowerArtCfg.specified_arts : [])
+      .map(Number).filter((n) => n > 0));
+    const selected = recipes.filter((r) => !wanted.size || wanted.has(r.itemId) || wanted.has(r.vaseId));
+    for (const r of selected) {
+      const counts = new Map();
+      for (const id of r.flowerIds) counts.set(id, (counts.get(id) || 0) + 1);
+      for (const [id, n] of counts) raise(id, n);
+    }
+  }
+
+  // 2) 顾客订单：当前到访订单需要现做的花艺 → 缺什么花补什么花
+  if (recipes.length) {
+    const tot = session.loginData?.["109"];
+    const cust = tot ? (Array.isArray(tot) ? tot[0] : tot["0"]) : null;
+    const orderMap = cust?.["1"] && typeof cust["1"] === "object" ? cust["1"] : {};
+    for (const o of Object.values(orderMap)) {
+      if (!o || typeof o !== "object") continue;
+      const artId = Number(o["1"] ?? 0);
+      if (!artId) continue;
+      const num = Math.max(1, Number(o["2"] ?? 1));
+      const artHave = Number(bag[String(artId)] ?? 0);
+      const missingArt = num - artHave;
+      if (missingArt <= 0) continue;
+      const recipe = recipeOf(artId);
+      if (!recipe) continue;
+      const counts = new Map();
+      for (const id of recipe.flowerIds) counts.set(id, (counts.get(id) || 0) + 1);
+      for (const [id, n] of counts) raise(id, n * missingArt);
+    }
+  }
+
+  for (const [id, need] of required) {
+    const missing = need - (have.get(id) || 0);
+    if (missing > 0) demand.set(id, missing);
+  }
+  return demand;
+}
+
+/** 需求优先：先按缺口把缺的花种下，剩余地块再交给常规种植策略 */
+function planWithDemand(landIds, pool, conf, demand) {
+  const plans = [];
+  let rest = landIds.slice();
+  if (demand && demand.size) {
+    const dpool = pool.filter((p) => (demand.get(p.flower_id) || 0) > 0)
+      .sort((a, b) => (demand.get(b.flower_id) || 0) - (demand.get(a.flower_id) || 0) || a.flower_id - b.flower_id);
+    for (const p of dpool) {
+      if (!rest.length) break;
+      const need = demand.get(p.flower_id) || 0;
+      if (need <= 0) continue;
+      const take = Math.min(need, rest.length);
+      const lands = rest.slice(0, take);
+      rest = rest.slice(take);
+      demand.set(p.flower_id, need - take);
+      for (let i = 0; i < lands.length; i += PLANT_MAX_PER_BATCH) {
+        plans.push({ flowerId: p.flower_id, landIds: lands.slice(i, i + PLANT_MAX_PER_BATCH) });
+      }
+    }
+  }
+  if (rest.length) plans.push(...planPlanting(rest.map((landId) => ({ landId })), pool, conf));
+  return plans;
 }
 
 // 种花配置（script_modules.land）：收获 → 解锁 → 按策略种植 → 加速 → 浇水
@@ -1305,31 +1499,44 @@ registerModule("landPlant", "种花配置", async ({ session, log, signal, opts,
   if (conf.auto_plant !== false && empty.length) {
     const bag = session.loginData?.["7"]?.["0"]?.["32"] || {};
     const mode = String(conf.plant_mode || "restock");
+    const cultivated = cultivatedSet(session);
+    // 花种池来自「已培育花种」而不是背包库存：背包里没有库存的已培育花也能种，
+    // 否则花艺/订单缺料时永远无法补种（旧实现 fromBag 只有背包有库存才进池）。
+    const allCultivated = cultivated
+      ? flowers.load().flowers.map((f) => ({
+          flower_id: Number(f.flower_id),
+          name: f.name,
+          quality: Number(f.quality) || 0,
+          category: f.category || "未分类",
+          score: Number(f.score) || 0,
+          count: Number(bag[String(f.flower_id)] ?? 0),
+        })).filter((f) => f.flower_id > 0 && cultivated.has(f.flower_id))
+      : flowers.fromBag(bag);
     // 指定花朵只在 specific 模式下当白名单；其他模式下它是「置顶花朵」，不能拿来过滤池子
-    let pool = flowers.filter(flowers.fromBag(bag), {
+    const specificRaw = mode === "specific"
+      ? (conf.specific_flower_ids || []).filter((x) => x !== null && x !== undefined && String(x).trim() !== "")
+      : [];
+    const specificIds = specificRaw.map(Number).filter((n) => Number.isFinite(n) && n > 0);
+    let configError = "";
+    if (mode === "specific" && specificRaw.length && !specificIds.length) {
+      configError = "指定花朵未填写有效花香编号（请用花名搜索下拉重新选择）";
+    }
+    let pool = configError ? [] : flowers.filter(allCultivated, {
       qualityFilter: conf.quality_filter,
-      flowerIds: mode === "specific" ? conf.specific_flower_ids : undefined,
+      flowerIds: mode === "specific" ? specificIds : undefined,
       excludeIds: conf.plant_blacklist,
       levelMin: conf.flower_level_min,
       levelMax: conf.flower_level_max,
     });
 
-    // 只留「培育成功」的花：否则服务端回「花朵培育尚未成功」，整批全废
-    const cultivated = cultivatedSet(session);
-    if (cultivated) {
-      const raw = pool.length;
-      pool = pool.filter((f) => cultivated.has(f.flower_id));
-      if (pool.length !== raw) log(`[landPlant] 花种池 ${raw} → ${pool.length} 种（滤掉未培育）`);
-    }
-
     if (!pool.length) {
       // specific 是用户显式白名单，不可擅自替换成别的花；其余模式过滤后为空时，
-      // 回退到「背包里且已培育」的全部花种，避免账户因 quality 配太窄而长期空地。
+      // 回退到「已培育」的全部花种，避免账户因 quality 配太窄而长期空地。
       const explicitOnly = mode === "specific";
-      const fb = flowers.filter(flowers.fromBag(bag), {});
-      const fallback = cultivated ? fb.filter((f) => cultivated.has(f.flower_id)) : fb;
+      const fb = cultivated ? allCultivated : flowers.fromBag(bag);
+      const fallback = fb.filter((f) => !(conf.plant_blacklist || []).map(Number).includes(f.flower_id));
       if (explicitOnly || !fallback.length) {
-        log(`[landPlant] 花种池为空（模式 ${mode} / 品质 ${JSON.stringify(conf.quality_filter || [])} / 指定 ${JSON.stringify(conf.specific_flower_ids || [])}）${explicitOnly ? "，指定花朵均不可种，尊重设置不替换" : "，且背包无可种花"}，跳过种植`);
+        log(`[landPlant] 花种池为空（模式 ${mode} / 品质 ${JSON.stringify(conf.quality_filter || [])} / 指定 ${JSON.stringify(conf.specific_flower_ids || [])}）${configError ? `：${configError}` : explicitOnly ? "，指定花朵均不可种，尊重设置不替换" : "，且没有可种花"}，跳过种植`);
       } else {
         log(`[landPlant] 花种池为空，回退到 ${fallback.length} 种已培育花种继续种植`);
         pool = fallback;
@@ -1337,8 +1544,11 @@ registerModule("landPlant", "种花配置", async ({ session, log, signal, opts,
     }
 
     if (pool.length) {
-      // task_priority：按任务需求排序花种（主任务/日常/居民订单谁在前就先种谁）
-      const prio = Object.keys(conf.task_priority || {}).filter((k) => conf.task_priority[k]);
+      const taskPriorityOn = conf.task_priority !== false;
+      // task_priority 兼容布尔开关与旧对象配置（对象键为任务名）
+      const prio = conf.task_priority && typeof conf.task_priority === "object"
+        ? Object.keys(conf.task_priority).filter((k) => conf.task_priority[k])
+        : [];
       let orderedPool = pool;
       if (prio.length) {
         orderedPool = pool.slice().sort((a, b) => {
@@ -1348,8 +1558,26 @@ registerModule("landPlant", "种花配置", async ({ session, log, signal, opts,
         });
         log(`[landPlant] 任务优先级 ${prio.join(" > ")}`);
       }
-      const firstPlan = planPlanting(empty, orderedPool, conf);
+      const demand = taskPriorityOn ? collectDemandNeeds(session, cfg, map) : new Map();
+      if (demand.size) {
+        const plantableIds = new Set(pool.map((p) => p.flower_id));
+        const plantable = [...demand.entries()].filter(([id]) => plantableIds.has(id)).sort((a, b) => b[1] - a[1]);
+        log(`[landPlant] 需求缺花 ${demand.size} 种（当前可种 ${plantable.length} 种）：${plantable.slice(0, 8).map(([id, n]) => `${flowers.name(id)}×${n}`).join("、")}${plantable.length > 8 ? "…" : ""}`);
+      }
+      // 预览计划用副本：planWithDemand 会就地扣减 demand，直接传原 Map 会把需求提前消耗掉，
+      // 导致随后真正种植时按「无需求」走纯补库存，需求优先（订单缺花）静默失效。
+      const firstPlan = planWithDemand(empty.map((x) => x.landId), orderedPool, conf, new Map(demand));
       log(`[landPlant] 种植计划 ${firstPlan.length} 批（模式 ${mode}，可用花种 ${orderedPool.length}）`);
+      if (mode === "restock") {
+        const target = Number(conf.restock_count ?? 0);
+        if (target > 0) {
+          const short = pool
+            .map((p) => ({ id: p.flower_id, count: p.count, gap: target - p.count }))
+            .filter((x) => x.gap > 0)
+            .sort((a, b) => b.gap - a.gap || a.id - b.id);
+          log(`[landPlant] 补库存目标 ${target}：可用花种 ${pool.length} 种，未达标 ${short.length} 种${short.length ? `（缺口最大：${short.slice(0, 6).map((x) => `${flowers.name(x.id)} ${x.count}/${target}`).join("、")}）` : ""}`);
+        }
+      }
 
       // 弹性种植：
       //  - 硬失败（培育未成功/未解锁/未开放）→ 该花本轮回避，剩余地块交给其它花重排；
@@ -1367,7 +1595,7 @@ registerModule("landPlant", "种花配置", async ({ session, log, signal, opts,
         if (signal?.aborted) return;
         const availPool = orderedPool.filter((p) => !bad.has(p.flower_id));
         if (!availPool.length) { log("[landPlant] 可用花种已全部不可种，停止"); break; }
-        const rounds = planPlanting(pending.map((landId) => ({ landId })), availPool, conf);
+        const rounds = planWithDemand(pending, availPool, conf, demand);
         if (!rounds.length) break;
         let roundProgress = false;
         let roundBlacklisted = false;

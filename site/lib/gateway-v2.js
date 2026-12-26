@@ -426,15 +426,19 @@ function timeoutPromise(promise, ms, onTimeout, message) {
  */
 function buildGsLoginArgs(b, channel) {
   if (channel === "alipay") {
+    // PC 网页版的 deviceId 形如 "zfb|<平台>|<时间戳>|<序号>"（对照 xjskp CLIENT_DEVICE_ID），
+    // deviceInfo.appVersion 用游戏客户端版本号（不是 H5 包的 2.2.209）。
+    const deviceId = optionalString(b.deviceId, 128) || "zfb|zfeee|1790767483313|2";
+    const appVersion = optionalString(b.appVersion, 64) || "531.0.25";
     return {
       aid: b.aid, gsIdx: b.gsIdx, token: b.gsToken,
-      osType: 0, isNative: false, deviceId: "pc-web", isSimulator: 0,
+      osType: 0, isNative: false, deviceId, isSimulator: 0,
       deviceInfo: {
-        osType: "Windows", deviceId: "pc-web", isEmulator: 0,
+        osType: "Windows", deviceId, isEmulator: 0,
         osVersion: "Windows 10", brand: "", model: "Windows PC",
         networkType: "4g", sysLanguage: "zh-CN",
         screenWidthPx: 2048, screenHeightPx: 1280,
-        deviceType: "PC", appVersion: b.appVersion || "351.0.2",
+        deviceType: "PC", appVersion,
       },
     };
   }
@@ -585,6 +589,12 @@ class GsSession extends EventEmitter {
       const blocks = await response;
       const count = Object.keys(blocks).length;
       if (count < 3) throw makeError("GATEWAY_EMPTY_LOGIN", `index.login 数据块不足（${count}）`);
+      // 支付宝渠道：业务令牌在登录响应的 2.1 块（形如 "<32位>|<gsIdx>"），后续业务请求必须用它；
+      // 沿用 gwToken 会被服务端以 90000「会话已过期」拒绝（对照 xjskp $other.token）。
+      if (this.channel === "alipay") {
+        const sessionToken = blocks["2"] && typeof blocks["2"]["1"] === "string" ? blocks["2"]["1"] : "";
+        if (sessionToken) this.b.gsToken = sessionToken;
+      }
       this.loginData = blocks;
       this.ready = true;
       safeLog(this.log, `[gw] index.login OK（${count} 个数据块）`);

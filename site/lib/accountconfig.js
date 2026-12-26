@@ -27,6 +27,8 @@ const SCRIPT_MODULES = {
   guild_shop: false, peddler: false, act_cabinet: false, act_celebrity: false, act_space: false,
   // 有卡片但漏在开关表里（moduleKey 存在 → 配置页能开，引擎必须能跑）
   bag_use: false, friend_accept: false,
+  // 支付宝渠道礼包（仅支付宝渠道服生效；默认开启，子项见 alipay_gift）
+  alipay_gift: true,
 };
 
 /* 模块中文名 —— 逐字对齐参考站配置页卡片标题（tools-cfgaudit 会校验一致性） */
@@ -50,6 +52,7 @@ const MODULE_NAMES = {
   vip_shop: "VIP商店购买", bag_use: "背包材料", friend_accept: "好友通过",
   guild_shop: "公会商店", peddler: "云游商人", act_cabinet: "喵铺消消",
   act_celebrity: "荣誉殿", act_space: "花游太空",
+  alipay_gift: "支付宝渠道礼包",
 };
 
 /** 物品规则默认项：材料精炼 1401-1437、背包使用 954-958/1383 */
@@ -63,8 +66,12 @@ function itemRules(ids, enabled = false) {
 function defaultConfig() {
   return {
     script_modules: { ...SCRIPT_MODULES },
+    // 支付宝渠道礼包：日/周/月子功能（仅支付宝渠道服账号生效）
+    alipay_gift: { daily: true, weekly: true, monthly: true },
     monitor_reputation: false,
     reputation_threshold: 80,
+    // 双倍金币：看广告失败时的 Server酱推送（每个账号独立绑定 SendKey）
+    video_double: { serverchan_sendkey: "" },
     friend_steal: {
       mode: "exclude", buy_count: 0, friend_uids: [], steal_elves: false, buy_attempts: true,
       forbidden_end: null, steal_elf_ids: [], avoid_elf_land: true, forbidden_start: null,
@@ -97,7 +104,7 @@ function defaultConfig() {
       hire_ticket_limit: 0, enable_auto_buy_ticket: false, buy_ticket_yuanbao_limit: 25,
       hire_reserve_count: 0, hire_book_tier: 0,
     },
-    shop_buy: { gold_limit: 0, video_gift: false, free_refresh: false, material_shop: false, refresh_wait_minutes: 0 },
+    shop_buy: { gold_limit: 0, video_gift: false, free_refresh: false, material_shop: true, refresh_wait_minutes: 0 },
     vip_shop: {
       water_daily_purchase_limit: 0, speed_card_daily_purchase_limit: 0, flower_coin_reserve: 0,
     },

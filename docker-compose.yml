@@ -7,12 +7,12 @@
 services:
   garden:
     build: .
-    image: wdhysj-garden:2.1.0
+    image: wdhysj-garden:2.1.1
     container_name: wdhysj-garden
     restart: unless-stopped
     ports:
-      # 只绑本机（AI 客户端 / MCP 也在本机调用）；要让局域网访问改成 "8088:8088"
-      - "127.0.0.1:8088:8088"
+      # 局域网访问：宿主 43901 -> 容器 8088
+      - "43901:8088"
     environment:
       TZ: Asia/Shanghai
       HOST: 0.0.0.0
@@ -22,8 +22,13 @@ services:
       ADMIN_PASS: ${ADMIN_PASS:-admin}
       # 兑换码自动收集：1=开启（默认），0=只用手动导入的本地码表
       REDEEM_COLLECT: "1"
+      # 游戏静态配置（c_item/c_flower）只读来源：「更新游戏数据」用于生成 items.json、补齐花名/品质
+      GARDEN_GAME_DATA_DIR: /huayuan-config
+      # 免计费：1=不扣分钟余额、不因余额为 0 拦截启动/开机自启（自建托管，0 成本常驻）
+      GARDEN_FREE_BILLING: "1"
     volumes:
       - garden-data:/app/data
+      - ${HUAYUAN_CONFIG_DIR:-/vol2/1000/docker/huayuan/config}:/huayuan-config:ro
 
 volumes:
   garden-data:

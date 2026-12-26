@@ -258,10 +258,17 @@
   {
    "id": "mod-video-double",
    "title": "双倍金币",
-   "desc": "自动续领视频双倍金币福利。",
+   "desc": "自动续领视频双倍金币福利；看广告失败时可通过 Server酱推送到手机。",
    "category": "basic",
    "moduleKey": "video_double",
-   "fields": []
+   "fields": [
+    {
+     "path": "video_double.serverchan_sendkey",
+     "label": "Server酱 SendKey",
+     "tooltip": "每个账号独立绑定：填 Server酱 SendKey（SCT 开头的 Turbo Key 或 sctp 开头的 Server酱³ Key）。看广告开启双倍金币失败时推送到微信；留空不推送。",
+     "options": []
+    }
+   ]
   },
   {
    "id": "mod-benefit-box",
@@ -502,6 +509,12 @@
    "category": "basic",
    "moduleKey": "shop_giftbag",
    "fields": [
+    {
+     "path": "shop_buy.material_shop",
+     "label": "金币材料",
+     "tooltip": "自动在材料商店用金币购买培育材料；按售价从低到高购买，售罄或金币触及保留线即停。下方可设置免费刷新与金币下限。",
+     "options": []
+    },
     {
      "path": "shop_buy.video_gift",
      "label": "视频礼包",
@@ -2933,6 +2946,33 @@
    "category": "activity",
    "moduleKey": "act_space",
    "fields": []
+  },
+  {
+   "id": "mod-alipay-gift",
+   "title": "支付宝渠道礼包",
+   "desc": "自动领取支付宝游戏中心的礼包（仅支付宝渠道服账号生效，官服账号自动跳过）。",
+   "category": "basic",
+   "moduleKey": "alipay_gift",
+   "fields": [
+    {
+     "path": "alipay_gift.daily",
+     "label": "日礼包",
+     "tooltip": "金币×1000，每天 01:00 后可领一次",
+     "options": []
+    },
+    {
+     "path": "alipay_gift.weekly",
+     "label": "周礼包",
+     "tooltip": "花坊币×50 + 金币×5000，每周一 01:00 后可领一次",
+     "options": []
+    },
+    {
+     "path": "alipay_gift.monthly",
+     "label": "月礼包",
+     "tooltip": "元宝×50 + 金币×5000，每月 1 日 01:00 后可领一次",
+     "options": []
+    }
+   ]
   }
  ]
 }

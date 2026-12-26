@@ -178,6 +178,62 @@ function buildSystemInfo() {
   });
 }
 
+/* ---- /game/login 客户端网络层附加字段（对齐官方客户端 filterSendData，见 xjskp client-login-extras） ---- */
+const CLIENT_TOKEN_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+function clientRandomToken(length) {
+  let out = "";
+  for (let i = 0; i < length; i += 1) out += CLIENT_TOKEN_ALPHABET.charAt(Math.floor(Math.random() * CLIENT_TOKEN_ALPHABET.length));
+  return out;
+}
+function buildClientAppInfo(systemInfo, appVersion) {
+  let si = systemInfo;
+  if (typeof si === "string") { try { si = JSON.parse(si); } catch { si = {}; } }
+  si = si || {};
+  const info = {
+    _os: String(si.platform || "").toLowerCase(),
+    _os_version: si.system || "",
+    _time_zone: "8",
+    _game_version: appVersion || "",
+    _native_version: appVersion || "",
+    _package_version: appVersion || "",
+    _screen_height: si.screenHeight ?? "",
+    _screen_width: si.screenWidth ?? "",
+    _equipment_model: String(si.model || "").toLowerCase(),
+    _equipment_brand: String(si.brand || "").toLowerCase(),
+    _equipment_language: si.language || "",
+    _runtime_language: si.language || "",
+  };
+  for (const k of Object.keys(info)) if (!info[k]) delete info[k];
+  return JSON.stringify(info);
+}
+function buildClientLoginExtras({ up = {}, systemInfo = {}, appVersion = "", notifyUrl = "" } = {}) {
+  const extras = {};
+  const uuid = String(up?.uuid || "").trim();
+  if (uuid) extras.uuid = uuid;
+  const lang = String(up?.lang || "").trim();
+  if (lang) extras.lang = lang;
+  const serverSession1 = String(up?.mdSession1 || "").trim();
+  extras.session1 = serverSession1 || `s1${clientRandomToken(17)}${Date.now()}`;
+  extras.appInfo = buildClientAppInfo(systemInfo, appVersion);
+  const url = String(notifyUrl || "").trim();
+  if (url) extras.notifyUrl = url;
+  return extras;
+}
+
+/** 从 game/login 响应的 url query 里采纳刷新后的 token / open_id / mdSession1（同客户端 GAME_URL） */
+function adoptLoginUrl(loginUrl, creds) {
+  const out = { token: "", openId: "", mdSession1: "" };
+  try {
+    const q = new URL(String(loginUrl || ""), "https://placeholder.invalid/").searchParams;
+    out.token = String(q.get("token") || "");
+    out.openId = String(q.get("open_id") || "");
+    out.mdSession1 = String(q.get("mdSession1") || "");
+  } catch { /* 非法 URL 忽略 */ }
+  if (out.token.length >= 20) creds.BABI_TOKEN = out.token;
+  if (out.openId) creds.OPEN_ID = out.openId;
+  return out;
+}
+
 async function packInit(options = {}) {
   const def = ch.channelDef("alipay");
   const reply = await requestJson(
@@ -197,11 +253,20 @@ async function packInit(options = {}) {
   const appVersion = up && up.appVersion ? String(up.appVersion) : def.version;
   const packageId = Number(up && up.packageId) > 0 ? Number(up.packageId) : def.packageId;
   const zoneCode = (up && up.zoneCode) || def.zoneCode;
-  return { appVersion, packageId, zoneCode, raw: up };
+  const url = (reply && reply.url) || (packData && packData.url) || "";
+  return { appVersion, packageId, zoneCode, raw: up, url };
 }
 
-async function gameLogin(yxtData, options = {}) {
+async function gameLogin(yxtData, pkg, options = {}) {
   const def = ch.channelDef("alipay");
+  const systemInfo = buildSystemInfo();
+  const extras = buildClientLoginExtras({
+    up: (pkg && pkg.raw) || {},
+    systemInfo,
+    appVersion: pkg && pkg.appVersion,
+    notifyUrl: (pkg && pkg.url) || "",
+  });
+  safeLog(options.log, `[alipay] game/login extras: ${Object.keys(extras).join(",")} (uuid=${extras.uuid ? "yes" : "missing"})`);
   const reply = await requestJson(
     `https://${def.apiHost}/game/login/mdcl/c${def.chnId}/mdgid/${def.gameId}/env/prod`,
     {
@@ -209,13 +274,14 @@ async function gameLogin(yxtData, options = {}) {
       headers: { "content-type": "application/json" },
       body: {
         open_data: buildOpenData(),
-        system_info: buildSystemInfo(),
+        system_info: systemInfo,
         yxtGame: yxtData.yxtGame,
         yxtChannel: yxtData.yxtChannel,
         yxtUserId: yxtData.yxtUserId,
         yxtLoginTime: yxtData.yxtLoginTime,
         yxtSign: yxtData.yxtSign,
         yxtChannelUserId: yxtData.yxtChannelUserId,
+        ...extras,
       },
       signal: options.signal,
     }
@@ -227,7 +293,7 @@ async function gameLogin(yxtData, options = {}) {
       `支付宝渠道 game/login 未返回 content：${JSON.stringify(reply).slice(0, 200)}`
     );
   }
-  return String(content);
+  return { content: String(content), url: (reply && reply.url) || "" };
 }
 
 /** gw 协议包：action = iface 去掉第一段（"gw.index.login" → "index.login"），a = XOR 编码的 JSON 数组 */
@@ -300,9 +366,11 @@ async function alipayFullChain(account, log = () => {}, inputBundle = {}, option
   const pkg = await packInit(options);
   safeLog(log, `[alipay] 3/6 packInit OK（appVersion ${pkg.appVersion}，packageId ${pkg.packageId}，zoneCode ${pkg.zoneCode}）`);
 
-  /* 4) game/login → content */
-  const content = await gameLogin(yxt.data, options);
-  safeLog(log, "[alipay] 4/6 game/login OK");
+  /* 4) game/login → content（并采纳响应 url 里刷新后的 token/open_id） */
+  const login = await gameLogin(yxt.data, pkg, { ...options, log });
+  const content = login.content;
+  const adopted = adoptLoginUrl(login.url, creds);
+  safeLog(log, `[alipay] 4/6 game/login OK（采纳新票据：token=${adopted.token ? adopted.token.length + "位" : "沿用"}，open_id=${adopted.openId ? "是" : "沿用"}）`);
 
   /* 5) gw index.login（token=BABI_TOKEN，open_id=OPEN_ID） */
   const now = Date.now();
@@ -314,6 +382,7 @@ async function alipayFullChain(account, log = () => {}, inputBundle = {}, option
       open_id: creds.OPEN_ID,
       content,
       zoneCode: pkg.zoneCode,
+      launchOptions: { query: {}, scene: "" },
       appVersion: pkg.appVersion,
       packageId: pkg.packageId,
       $ms: now,
@@ -322,7 +391,7 @@ async function alipayFullChain(account, log = () => {}, inputBundle = {}, option
     msAfterLogin: now,
     osType: 0,
     deviceId: "pc-web",
-    isSimulator: 0,
+    clientVersion: pkg.appVersion,
   }, null, options);
 
   const gwLogin = gwLoginRaw && gwLoginRaw.v;
@@ -365,15 +434,28 @@ async function alipayFullChain(account, log = () => {}, inputBundle = {}, option
   b.gsToken = String(gwToken);
   b.aid = positiveIntOr(accInfo.id, 0);
   b.gsIdx = gsIdx;
-  b.deviceId = "pc-web";
+  b.deviceId = "zfb|zfeee|1790767483313|2";
   b.gsHost = gsHost;
   b.gsPort = gsPort;
-  b.appVersion = pkg.appVersion;
+  // 游戏客户端版本号（gs 登录 deviceInfo.appVersion 用）：优先读 huayuan 配置的生效版本，其次环境变量
+  b.appVersion = resolveGameClientVersion(pkg.appVersion);
   b.packageId = pkg.packageId;
   b.zoneCode = pkg.zoneCode;
+  b.h5AppVersion = pkg.appVersion;
   b.channel = "alipay";
   b.uuidConsumed = true;
   return b;
+}
+
+function resolveGameClientVersion(fallback) {
+  try {
+    const dir = process.env.GARDEN_GAME_DATA_DIR || "";
+    if (dir) {
+      const raw = JSON.parse(require("node:fs").readFileSync(require("node:path").join(dir, "status", "game-release-active.json"), "utf8"));
+      if (raw && raw.codeVersion) return String(raw.codeVersion);
+    }
+  } catch { /* 读不到就用回退值 */ }
+  return String(process.env.GARDEN_GAME_VERSION || fallback || "531.0.25");
 }
 
 module.exports = {

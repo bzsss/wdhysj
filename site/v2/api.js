@@ -19,13 +19,14 @@ const auth = require("../lib/auth");
 const engine = require("../lib/engine");
 const AC = require("../lib/accountconfig");
 const businessstats = require("../lib/businessstats");
+const gamedata = require("../lib/gamedata");
 const channels = require("../lib/channels");
 const alipay = require("../lib/alipay");
 const {
   ApiError, badRequest, unauthorized, forbidden, notFound, conflict, ok, Router,
 } = require("./http");
 
-const VERSION = "2.1.0";
+const VERSION = "2.1.1";
 
 /* ------------------------------------------------------------------ 工具 */
 
@@ -69,6 +70,7 @@ function accountView(a, sched) {
   const live = sched ? sched.getLiveSession(a.id) : null;
   let land = null;
   let resource = null;
+  let videoDouble = null;
   if (live) {
     try {
       const { decodeAll } = require("../lib/modulestate");
@@ -85,9 +87,17 @@ function accountView(a, sched) {
         resource = { ...views.resource };
         delete resource.charm; // IUsr[51] 是登录渠道不是魅力值，不展示未验证标签
       }
+      if (views.videoDouble) {
+        videoDouble = {
+          active: !!views.videoDouble.active,
+          endAt: Number(views.videoDouble.endAt) || 0,
+          remainMs: Math.max(0, Number(views.videoDouble.remainMs) || 0),
+        };
+      }
     } catch { /* 解码失败不阻断总览 */ }
   }
   const stats = businessstats.getBusinessStatistics(a);
+  const customerToday = stats.items.find((i) => i.key === "order_customer_finish_num");
   const channel = channels.normalizeChannel(a.channel);
   return {
     id: a.id,
@@ -113,6 +123,10 @@ function accountView(a, sched) {
     },
     land,
     resource,
+    videoDouble,
+    todayOrders: {
+      customer: Number(customerToday?.day || 0),
+    },
     today: stats.items
       .filter((i) => i.day !== 0)
       .map((i) => ({ key: i.key, label: i.label, day: i.day })),
@@ -546,6 +560,56 @@ function buildRouter({ sched = null } = {}) {
   r.get("/api/v2/activities", (ctx) => {
     requireUser(ctx);
     ok(ctx.res, activitiesData());
+  });
+
+  /* 系统设置：游戏数据（flowers.json / items.json） */
+  r.get("/api/v2/system/game-data", (ctx) => {
+    requireUser(ctx);
+    ok(ctx.res, gamedata.getStatus());
+  });
+  /* 配置页选择器数据：花名册 + 物品名（用于鲜花多选 / 材料规则真实名称） */
+  r.get("/api/v2/catalogs", (ctx) => {
+    requireUser(ctx);
+    const flowers = require("../lib/flowers");
+    const catalogOptions = require("../lib/catalog-options");
+    let names = {};
+    try { names = require("../data/items.json").names || {}; } catch { /* 缺失时降级为 id */ }
+    ok(ctx.res, {
+      flowers: flowers.load().flowers.map((f) => {
+        const rawName = String(f.name ?? "").trim();
+        const placeholder = !rawName || rawName === "0" || rawName === "待定";
+        return {
+          id: Number(f.flower_id),
+          name: placeholder ? `待定花 #${f.flower_id}` : rawName,
+          quality: Number(f.quality) || 0,
+          score: Number(f.score) || 0,
+        };
+      }),
+      items: names,
+      flowerArts: catalogOptions.flowerArtLabels(),
+    });
+  });
+  /* 代码/ID 字段的懒加载下拉选项：分页 + 关键字搜索（items / flower_arts / elves / flowers） */
+  r.get("/api/v2/catalogs/options", (ctx) => {
+    requireUser(ctx);
+    const catalogOptions = require("../lib/catalog-options");
+    const type = String(ctx.query.get("type") || "");
+    if (!catalogOptions.normalizeType(type)) throw badRequest(`未知选项类型：${type}`);
+    const offset = Math.max(0, Number(ctx.query.get("offset")) || 0);
+    const limit = clampInt(ctx.query.get("limit"), 1, 200, 60);
+    const q = String(ctx.query.get("q") || "");
+    ok(ctx.res, { type: catalogOptions.normalizeType(type), ...catalogOptions.searchOptions(type, { q, offset, limit }) });
+  });
+  r.post("/api/v2/system/update-game-data", async (ctx) => {
+    requireAdmin(ctx);
+    await ctx.body();
+    try {
+      const result = await gamedata.updateGameData();
+      try { require("../lib/catalog-options").clearCache(); } catch { /* 忽略 */ }
+      ok(ctx.res, result);
+    } catch (e) {
+      throw new ApiError(502, "UPDATE_FAILED", `更新游戏数据失败：${e instanceof Error ? e.message : String(e)}`);
+    }
   });
 
   return r;

@@ -269,6 +269,7 @@ const TOGGLE_MODULES = {
   act_cabinet: ["actCabinet"],
   act_celebrity: ["actCelebrity"],
   act_space: ["actSpace"],
+  alipay_gift: ["alipayGift"],
 };
 
 /** 从 account_config 的 script_modules 开关解析出模块 id 列表（去重保序） */

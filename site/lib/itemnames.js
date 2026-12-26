@@ -22,6 +22,11 @@ const DATA = path.join(__dirname, "..", "data");
 
 let CACHE = null;
 
+/** 清缓存（更新 data/items.json / flowers.json 后调用） */
+function clearCache() {
+  CACHE = null;
+}
+
 function load() {
   if (CACHE) return CACHE;
   let items = { names: {}, desc: {} };
@@ -76,4 +81,4 @@ function size() {
   return load().names.size;
 }
 
-module.exports = { name, desc, label, isFlower, isEssence, decorate, size };
+module.exports = { name, desc, label, isFlower, isEssence, decorate, size, clearCache };
