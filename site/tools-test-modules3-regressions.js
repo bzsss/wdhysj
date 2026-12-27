@@ -1,6 +1,9 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+// 隔离持久运行状态，避免重复跑测试时旧标记（salaryDone/badVase）影响断言
+const _os = require("os"), _path = require("path"), _fs = require("fs");
+process.env.GARDEN_RUNSTATE_FILE = _path.join(_fs.mkdtempSync(_path.join(_os.tmpdir(), "garden-m3-")), "runstate.json");
 require("./lib/modules");
 const engine = require("./lib/engine");
 const RealDate = Date;
@@ -391,6 +394,38 @@ async function run() {
   }), cfg: { guild: { race_auto_take: true, race_auto_upgrade: true, race_avoid_in_progress: true } } });
   assert(calls.some((c) => c.op === "fmlRace.takeTask" && c.body.taskMsId === 333), "竞赛应接分数最高的可接任务");
   assert(!calls.some((c) => c.op === "fmlRace.upgradeTask"), "竞赛升级花元宝不得自动发");
+  // 公会竞赛：不接取升级任务（默认开启），升级任务分数再高也跳过；关闭后才可接
+  calls.length = 0;
+  await engine.getModule("guildRace").run({ ...ctx, session: mk({
+    7: { 0: { 0: 10000000000009 } },
+    25: { 114: [
+      { 0: 411, 1: 1, 4: 4023, 6: [], 7: 60, 8: 0, 10: 99, 12: 0, 14: 1 },
+      { 0: 422, 1: 2, 4: 4010, 6: [23001], 7: 280, 8: 0, 10: 23, 12: 0, 14: 0 },
+    ] },
+  }), cfg: { guild: { race_auto_take: true, race_avoid_in_progress: true } } });
+  assert(calls.some((c) => c.op === "fmlRace.takeTask" && c.body.taskMsId === 422), "默认不接取升级任务，应接未升级任务");
+  assert(!calls.some((c) => c.op === "fmlRace.takeTask" && c.body.taskMsId === 411), "升级任务不得被接取");
+  calls.length = 0;
+  await engine.getModule("guildRace").run({ ...ctx, session: mk({
+    7: { 0: { 0: 10000000000009 } },
+    25: { 114: [
+      { 0: 511, 1: 1, 4: 4023, 6: [], 7: 60, 8: 0, 10: 99, 12: 0, 14: 1 },
+    ] },
+  }), cfg: { guild: { race_auto_take: true, race_avoid_upgraded: false } } });
+  assert(calls.some((c) => c.op === "fmlRace.takeTask" && c.body.taskMsId === 511), "关闭不接取升级任务后可接升级任务");
+  calls.length = 0;
+  await engine.getModule("guildRace").run({ ...ctx, session: mk({
+    7: { 0: { 0: 10000000000009 } },
+    25: { 114: [
+      { 0: 611, 1: 1, 4: 4023, 6: [], 7: 60, 8: 0, 10: 99, 12: 0, 14: 1 },
+    ] },
+  }), cfg: { guild: { race_auto_take: true, race_avoid_upgraded: true } } });
+  assert(!calls.some((c) => c.op === "fmlRace.takeTask"), "仅剩升级任务时本轮不接");
+  const accountconfig = require("./lib/accountconfig");
+  assert.equal(accountconfig.defaultConfig().guild.race_avoid_upgraded, true, "不接取升级任务默认应为 true");
+  const schema = require("./public/config-schema.json");
+  const raceCard = schema.cards.find((c) => c.id === "mod-guild-race");
+  assert.ok(raceCard && raceCard.fields.some((f) => f.path === "guild.race_avoid_upgraded" && f.label === "不接取升级任务"), "公会竞赛卡片应有不接取升级任务开关");
   // 公会分享按成员槽位收取
   calls.length = 0;
   await engine.getModule("guildShare").run({ ...ctx, account: { id: 99 }, session: mk({
@@ -401,6 +436,43 @@ async function run() {
   }), cfg: { guild: { share_auto: false, share_take: true } } });
   const takes = calls.filter((c) => c.op === "fmlFlowerShare.take");
   assert(takes.length === 1 && takes[0].body.slotId === 1, "公会分享只收未满的成员槽位");
+  // 公会分享：收取特定鲜花（开启后只收列表中的花；关闭收全部；开启未选花不收取）
+  const shareTakeFixture = {
+    7: { 0: { 0: 10000000000009, 32: {} } },
+    25: { 107: { 1: {}, 2: 0, 3: 0 }, 108: [
+      { 0: 10000000000001, 1: { 1: { 0: 23002, 1: 180, 2: 0 }, 2: { 0: 23003, 1: 180, 2: 0 } } },
+    ] },
+    101: { 0: {} },
+  };
+  calls.length = 0;
+  await engine.getModule("guildShare").run({ ...ctx, account: { id: 99 }, session: mk(shareTakeFixture),
+    cfg: { guild: { share_auto: false, share_take: true, share_take_specific: true, share_take_flower_ids: [23003] } } });
+  let floralTakes = calls.filter((c) => c.op === "fmlFlowerShare.take");
+  assert.equal(floralTakes.length, 1, "收取特定鲜花开启时只收列表中的鲜花");
+  assert.equal(floralTakes[0].body.slotId, 2, "应只收 23003 所在槽位");
+  calls.length = 0;
+  await engine.getModule("guildShare").run({ ...ctx, account: { id: 99 }, session: mk(shareTakeFixture),
+    cfg: { guild: { share_auto: false, share_take: true, share_take_specific: true, share_take_flower_ids: [] } } });
+  assert.equal(calls.filter((c) => c.op === "fmlFlowerShare.take").length, 0, "开启收取特定鲜花但列表为空时不收取");
+  calls.length = 0;
+  await engine.getModule("guildShare").run({ ...ctx, account: { id: 99 }, session: mk(shareTakeFixture),
+    cfg: { guild: { share_auto: false, share_take: true, share_take_specific: false, share_take_flower_ids: [23003] } } });
+  assert.equal(calls.filter((c) => c.op === "fmlFlowerShare.take").length, 2, "关闭收取特定鲜花时即使有列表也收取全部可收分享");
+  // 公会分享卡片新增开关/花种字段与五个菜单的功能说明 tooltip
+  {
+    const schema2 = require("./public/config-schema.json");
+    const shareCard2 = schema2.cards.find((c) => c.id === "mod-guild-share");
+    const raceCard2 = schema2.cards.find((c) => c.id === "mod-guild-race");
+    assert.ok(shareCard2.fields.some((f) => f.path === "guild.share_take_specific" && f.label === "收取特定鲜花"));
+    assert.ok(shareCard2.fields.some((f) => f.path === "guild.share_take_flower_ids"));
+    for (const p of ["guild.race_land_harvest_mode", "guild.take_mode", "guild.take_quality_filter", "guild.take_flower_ids", "guild.take_member_targets"]) {
+      const f = raceCard2.fields.find((x) => x.path === p);
+      assert.ok(f && f.tooltip && f.tooltip.length > 12, `菜单 ${p} 应在功能下方显示详细说明`);
+    }
+    const def2 = require("./lib/accountconfig").defaultConfig().guild;
+    assert.equal(def2.share_take_specific, false);
+    assert.ok(Array.isArray(def2.share_take_flower_ids));
+  }
   // 挚友不解锁付费槽
   calls.length = 0;
   await engine.getModule("bestie").run({ ...ctx, session: mk({
@@ -408,6 +480,45 @@ async function run() {
   }) });
   assert(calls.some((c) => c.op === "bestie.handleApply"), "挚友有空槽应同意申请");
   assert(!calls.some((c) => c.op === "bestie.unlockSlot"), "挚友 unlockSlot 付费不得自动发");
+
+  // --- 2026-12-27 数据分析修复回归 ---
+  // 顾客旧单 dataErr：完成失败后不再补发拒绝，下一轮不再重试同一单
+  calls.length = 0;
+  const custSession = mk({
+    109: { 0: { 1: { 3: { 1: 300101, 2: 1 } } } },
+    7: { 0: { 32: { 300101: 5 } } },
+  }, (op) => {
+    if (op === "orderCustomer.finishOrder") throw new Error("数据有误（code=$dataErr args=[]）");
+    return { 1: {} };
+  });
+  await engine.getModule("customerOrders").run({ ...ctx, session: custSession, cfg: { customer_orders: { auto_reject: true, cultivable_only: true } } });
+  assert(calls.filter((c) => c.op === "orderCustomer.finishOrder").length === 1, "顾客旧单应尝试完成一次");
+  assert(!calls.some((c) => c.op === "orderCustomer.rejectOrder"), "dataErr 后不得再补发拒绝（只会再回 dataErr）");
+  calls.length = 0;
+  await engine.getModule("customerOrders").run({ ...ctx, session: custSession, cfg: { customer_orders: { auto_reject: true, cultivable_only: true } } });
+  assert(!calls.some((c) => c.op === "orderCustomer.finishOrder" || c.op === "orderCustomer.rejectOrder"), "已标记的旧单下一轮不得重试完成/拒绝");
+  // salary 571 当日只探一次
+  calls.length = 0;
+  const salarySession = mk({}, () => { throw new Error("服务器拒绝请求（code=571 args=[]）"); });
+  await engine.getModule("salary").run({ ...ctx, account: { id: 987001 }, session: salarySession });
+  await engine.getModule("salary").run({ ...ctx, account: { id: 987001 }, session: salarySession });
+  assert(calls.filter((c) => c.op === "usr.getSalary").length === 1, "salary 回 571 后当日不得每轮重发");
+  // 花艺坏花瓶缓存：第一轮失败的花瓶第二轮直接跳过
+  calls.length = 0;
+  const vaseSession = mk({
+    104: { 0: { 1: { 1: 1, 2: 0, 3: 0 } } },
+    7: { 0: { 32: Object.fromEntries(Array.from({ length: 80 }, (_, i) => [23001 + i, 50])) } },
+  }, (op) => {
+    if (op === "flowerArt.makeFlowerArt") throw new Error("尚未获得花瓶（code=flowerArt_tips1 args=[]）");
+    return { 1: {} };
+  });
+  const vaseCfg = { flower_art: { auto_put: true, auto_make: true, put_count: 12 } };
+  await engine.getModule("flowerArt").run({ ...ctx, account: { id: 987002 }, session: vaseSession, cfg: vaseCfg });
+  const firstVases = new Set(calls.filter((c) => c.op === "flowerArt.makeFlowerArt").map((c) => c.body.vaseId));
+  assert(firstVases.size > 0, "花艺应尝试制作");
+  calls.length = 0;
+  await engine.getModule("flowerArt").run({ ...ctx, account: { id: 987002 }, session: vaseSession, cfg: vaseCfg });
+  assert(!calls.some((c) => c.op === "flowerArt.makeFlowerArt" && firstVases.has(c.body.vaseId)), "坏花瓶缓存后第二轮不得重试同一花瓶");
 
   process.stdout.write("PASS: real zoo schema, miniGame type, guild land schema/filter, market names, flower art inventory, water schemas/thresholds, court guards, pearl hire shop/tier guards, control errors\n");
 }

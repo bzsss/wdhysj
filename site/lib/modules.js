@@ -434,13 +434,20 @@ registerModule("pets", "喵屋喂猫", async ({ session, log, signal, opts }) =>
   }
 });
 
-/* 每日工资：usr.getSalary（原模块清单漏了，实测有返回） */
-registerModule("salary", "每日工资", async ({ session, log, opts }) => {
+/* 每日工资：usr.getSalary（原模块清单漏了，实测有返回）。
+ * 实测每号每天只成功 1 次，其余每轮回 code=571（2026-12-27 当天
+ * 双号失败 220 次 vs 成功 2 次）。成功或 571 后当日标记，不再每轮重发。 */
+registerModule("salary", "每日工资", async ({ session, log, opts, account }) => {
+  const rs = require("./runstate");
+  const key = account?.id ? `salaryDone:${account.id}` : null;
+  if (key && rs.isToday(key)) return;
   try {
     const v = await session.send("usr.getSalary", {});
+    if (key) rs.markToday(key);
     log(`[salary] 领取工资 → ${Object.keys(v).length} 块`);
   } catch (e) {
     rethrowControlError(e);
+    if (key && /code=571\b/.test(String(e.message))) rs.markToday(key);
     log(`[salary] 失败：${e.message}`);
   }
   await sleep(stepDelay(opts));

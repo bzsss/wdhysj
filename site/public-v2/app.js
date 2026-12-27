@@ -377,8 +377,8 @@ function cardGroup(card) {
   return card.category;
 }
 const PAID_RE = /元宝|购买|买|加速卡|VIP|付费|礼包|商店.*购|刷新.*(元宝|付费)/;
-// 支付宝渠道礼包是免费渠道赠礼，文案里的「礼包/元宝」不算付费项
-const isPaidField = (f) => !/^alipay_gift\./.test(String(f.path || "")) && PAID_RE.test(f.label + " " + (f.tooltip || ""));
+// 支付宝渠道礼包是免费渠道赠礼；金币材料消耗游戏内金币且默认开启 → 不算付费/消耗项
+const isPaidField = (f) => !/^(alipay_gift\.|shop_buy\.material_shop$)/.test(String(f.path || "")) && PAID_RE.test(f.label + " " + (f.tooltip || ""));
 function cardSwitch(card) {
   if (card.switchPath) return { path: card.switchPath, on: !!getPath(state.config, card.switchPath) };
   if (card.moduleKey) return { path: `script_modules.${card.moduleKey}`, on: !!state.config.script_modules?.[card.moduleKey] };
@@ -426,7 +426,7 @@ function strategySummary() {
   const mods = c.script_modules || {};
   const on = Object.values(mods).filter(Boolean).length;
   const total = Object.keys(mods).length;
-  const mode = { quality: "指定品质", specific: "指定花朵", count: "库存最少优先", restock: "补库存", top_restock: "置顶补库存" }[c.land_plant?.plant_mode] || c.land_plant?.plant_mode || "—";
+  const mode = { quality: "指定品质", specific: "指定花朵", count: "库存最少优先", restock: "补库存", top_restock: "置顶补库存", demand: "按消耗补种" }[c.land_plant?.plant_mode] || c.land_plant?.plant_mode || "—";
   return `<div class="summary-strip">
     <span>已启用 <b>${on}/${total}</b> 个模块</span>
     <span>轮询间隔 <b>${fmt(c._engine?.loopIntervalMinutes)} 分钟</b></span>
@@ -436,7 +436,7 @@ function strategySummary() {
   </div>`;
 }
 /* ------------------------------------------------- 配置页：目录数据 / 花朵选择 / 对象规则 */
-const FLOWER_FIELD_RE = /(^|\.)(specific_flower_ids|plant_blacklist|target_flower_ids|exclude_flower_ids|yuanbao_target_flower_ids|shop_target_flower_ids|shop_exclude_flower_ids|take_flower_ids|share_flower_ids|race_refresh_give_up_upgrade_flower_ids|race_upgrade_give_up_flower_ids|race_delete_flower_ids|race_land_harvest_include_ids|race_land_harvest_exclude_ids)$/;
+const FLOWER_FIELD_RE = /(^|\.)(specific_flower_ids|plant_blacklist|target_flower_ids|exclude_flower_ids|yuanbao_target_flower_ids|shop_target_flower_ids|shop_exclude_flower_ids|take_flower_ids|share_flower_ids|share_take_flower_ids|race_refresh_give_up_upgrade_flower_ids|race_upgrade_give_up_flower_ids|race_delete_flower_ids|race_land_harvest_include_ids|race_land_harvest_exclude_ids)$/;
 const CUSTOM_FLOWER_FIELD_RE = /(^|\.)custom_plant_flowers$/;
 // 其他需要输入代码/ID 的字段 → 统一走可搜索、懒加载分页选择器
 const ID_PICKER_FIELD_TYPE = {
@@ -1117,12 +1117,19 @@ function renderSettings() {
     state.config = null;
     loadSettings();
   });
-  $("#settings-search").addEventListener("input", (ev) => {
-    state.search = ev.target.value;
-    const pos = ev.target.selectionStart;
+  const applySettingsSearch = (value) => {
+    const next = String(value || "");
+    if (state.search === next) return;
+    state.search = next;
     renderSettings();
-    const input = $("#settings-search");
-    input.focus(); input.setSelectionRange(pos, pos);
+  };
+  const settingsSearch = $("#settings-search");
+  settingsSearch.addEventListener("change", (ev) => applySettingsSearch(ev.target.value));
+  settingsSearch.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter") return;
+    ev.preventDefault();
+    applySettingsSearch(ev.target.value);
+    ev.target.blur();
   });
   $$("[data-group]", el).forEach((b) => b.addEventListener("click", () => {
     state.group = b.dataset.group;
@@ -1322,12 +1329,19 @@ function renderLogs() {
   $("#logs-refresh").addEventListener("click", loadLogs);
   $$("[data-log-acct]", el).forEach((b) => b.addEventListener("click", () => { state.logAccount = b.dataset.logAcct; loadLogs(); }));
   $$("[data-log-filter]", el).forEach((b) => b.addEventListener("click", () => { state.logFilter = b.dataset.logFilter; renderLogs(); }));
-  $("#log-search").addEventListener("input", (ev) => {
-    state.logSearch = ev.target.value;
-    const pos = ev.target.selectionStart;
+  const applyLogSearch = (value) => {
+    const next = String(value || "");
+    if (state.logSearch === next) return;
+    state.logSearch = next;
     renderLogs();
-    const input = $("#log-search");
-    input.focus(); input.setSelectionRange(pos, pos);
+  };
+  const logSearch = $("#log-search");
+  logSearch.addEventListener("change", (ev) => applyLogSearch(ev.target.value));
+  logSearch.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter") return;
+    ev.preventDefault();
+    applyLogSearch(ev.target.value);
+    ev.target.blur();
   });
   $$("[data-run]", el).forEach((b) => b.addEventListener("click", async () => {
     const id = Number(b.dataset.run);

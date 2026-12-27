@@ -13,6 +13,7 @@ const gs = require("./gamestate");
 const oputil = require("./oputil");
 const flowers = require("./flowers");
 const actprobe = require("./actprobe");
+const demand = require("./demand");
 // data/ 不入库（本地运行数据）；花艺名称表缺失时用 itemId 兜底，保证全新克隆能启动
 let flowerArtCatalog = {};
 try { flowerArtCatalog = require("../data/flowerart.json"); } catch {}
@@ -1838,7 +1839,10 @@ registerModule("flowerMarketFull", "花市", async ({ session, log, signal, opts
         const v = await step(session, log, "flowerMarket.putFlowerBatch",
           { shelfIds, flowerId: f.flower_id, count: cnt, priceIdx, password: conf.password || "" },
           `[花市] 上架 ${f.name}×${cnt} → 架${shelfIds.join(",")}`);
-        if (v && Object.keys(v).length) put += shelfIds.length;
+        if (v && Object.keys(v).length) {
+          put += shelfIds.length;
+          demand.record(account?.id, f.flower_id, cnt * shelfIds.length);
+        }
         else {
           // 上架被拒：货架状态来自登录
           // 快照可能已过期，继续对剩余货架逐个试只会连环失败。本轮停上架，
@@ -2257,8 +2261,13 @@ registerModule("residentOrders", "居民订单", async ({ session, log, signal, 
       await sleep(Math.max(stepDelay(opts), 1500));
       continue;
     }
-    const v = await step(session, log, "orderFlower.finishOrder", { boxId }, `[居民订单] 交单 ${boxId}`);
-    if (v && Object.keys(v).length) { done++; frequentStreak = 0; }
+    const firstReq = reqs[0];
+    const v = await step(session, log, "orderFlower.finishOrder", { boxId },
+      `[居民订单] 交单 ${boxId}${firstReq ? `（${flowers.name(firstReq.itemId)}×${firstReq.need}）` : ""}`);
+    if (v && Object.keys(v).length) {
+      done++; frequentStreak = 0;
+      demand.recordList(account?.id, reqs.map((r) => [r.itemId, r.need]));
+    }
     else if (/操作频繁/.test(session.__lastStepError || "")) {
       // 实查模式 F→OK→OK→F→F→F：首单常失败、中间能成、连交后进
       // 操作频繁窗口。连续 3 次频繁才停，保留中间的成功机会，
@@ -2280,8 +2289,16 @@ registerModule("residentOrders", "居民订单", async ({ session, log, signal, 
   }
   rs.mark(rwdKey);
   for (const target of [1, 2, 3]) {
+    // 已领过的 target 当日不再重发：实测 2026-12-27 双号「已领取」305 次/天，
+    // 全是同一 target 每轮探。成功或回「已领取」都标记当日完成。
+    const tKey = account?.id ? `residentRwdDone:${account.id}:${target}` : null;
+    if (tKey && rs.isToday(tKey)) continue;
     const v = await step(session, log, "orderFlower.recvOrderRwd", { target }, `[居民订单] 领奖 target=${target}`);
-    if (!v || !Object.keys(v).length) break;
+    if (v && Object.keys(v).length) { if (tKey) rs.markToday(tKey); }
+    else {
+      if (tKey && /已领取/.test(session.__lastStepError || "")) rs.markToday(tKey);
+      break;
+    }
     await sleep(stepDelay(opts));
   }
   log(`[居民订单] 本轮 ${done}/${boxIds.length} 单（跳过 ${skipped}，上限 ${limit}）`);
@@ -2310,7 +2327,7 @@ function sideOrderGate(session, key, label, log) {
 }
 
 // 绸缎订单（补时段 + 上限）
-registerModule("satinOrders", "绸缎订单", async ({ session, log, signal, opts, cfg }) => {
+registerModule("satinOrders", "绸缎订单", async ({ session, log, signal, opts, cfg, account }) => {
   const conf = cfg?.satin_orders || {};
   if (!orderGuard(conf, log, "绸缎订单")) return;
   const limit = Math.max(1, Number(conf.satin_finish_limit ?? 120) || 120);
@@ -2330,14 +2347,17 @@ registerModule("satinOrders", "绸缎订单", async ({ session, log, signal, opt
       }
     } else if (sideOrderGate(session, 6, "绸缎订单", log)) {
       const v = await step(session, log, "orderFlower.finishSatinOrder", {}, "[绸缎订单] 交单 1");
-      if (v && Object.keys(v).length) done = 1;
+      if (v && Object.keys(v).length) {
+        done = 1;
+        demand.recordList(account?.id, Array.isArray(order["0"]) ? order["0"] : []);
+      }
     }
   }
   log(`[绸缎订单] 本轮 ${done} 单（上限 ${limit}）`);
 });
 
 // 建材订单（补时段 + 上限）
-registerModule("decorateOrders", "建材订单", async ({ session, log, signal, opts, cfg }) => {
+registerModule("decorateOrders", "建材订单", async ({ session, log, signal, opts, cfg, account }) => {
   const conf = cfg?.decorate_orders || {};
   if (!orderGuard(conf, log, "建材订单")) return;
   const limit = Math.max(1, Number(conf.decorate_finish_limit ?? 120) || 120);
@@ -2356,14 +2376,17 @@ registerModule("decorateOrders", "建材订单", async ({ session, log, signal, 
       }
     } else if (sideOrderGate(session, 7, "建材订单", log)) {
       const v = await step(session, log, "orderFlower.finishDecorateOrder", {}, "[建材订单] 交单 1");
-      if (v && Object.keys(v).length) done = 1;
+      if (v && Object.keys(v).length) {
+        done = 1;
+        demand.recordList(account?.id, Array.isArray(order["0"]) ? order["0"] : []);
+      }
     }
   }
   log(`[建材订单] 本轮 ${done} 单（上限 ${limit}）`);
 });
 
 // 顾客订单（补 cultivable_only / daily_finish_limit / execute_time / flower_shop_coin_amounts）
-registerModule("customerOrders", "顾客订单", async ({ session, log, signal, opts, cfg }) => {
+registerModule("customerOrders", "顾客订单", async ({ session, log, signal, opts, cfg, account }) => {
   const conf = cfg?.customer_orders || {};
   if (!orderGuard(conf, log, "顾客订单")) return;
 
@@ -2385,12 +2408,33 @@ registerModule("customerOrders", "顾客订单", async ({ session, log, signal, 
 
   // artId 是成品花艺ID：背包成品足够直接交；不足时按配方鲜花库存判断能否现做
   const recipeOf = (artId) => FLOWER_ART_RECIPES.find((r) => r.itemId === artId);
+  // loginData 深合并不会删掉已完成/已拒绝的订单，旧单残留在 orderMap 里
+  // 每轮被当新单重试：完成/拒绝都回 $dataErr，还反复现做同一件花艺耗材料
+  // （2026-12-27 双号 dataErr 2730 次/天）。处理成功或回 $dataErr 的
+  // 订单签名记 2 小时（runstate 落盘，重启不丢），期间不再重试同一单。
+  const rs = require("./runstate");
+  const sigOf = (npcId, o) => `${npcId}:${JSON.stringify(o || {})}`;
+  const handledKey = (sig) => account?.id ? `custHandled:${account.id}:${sig}` : null;
+  const isHandled = (npcId, o) => {
+    const k = handledKey(sigOf(npcId, o));
+    return k ? !!rs.get(k) : (session.__custHandled || new Set()).has(sigOf(npcId, o));
+  };
+  const markHandled = (npcId, o) => {
+    const sig = sigOf(npcId, o), k = handledKey(sig);
+    if (k) rs.set(k, { at: Date.now(), until: Date.now() + 2 * 3600 * 1000 });
+    else (session.__custHandled ||= new Set()).add(sig);
+    const live = orderMapOf(session.loginData);
+    if (live) delete live[String(npcId)];
+  };
+  const isDataErr = () => /\$dataErr/.test(session.__lastStepError || "");
   const canServe = (o) => {
     const artId = Number(o["1"] ?? 0), num = Math.max(1, Number(o["2"] ?? 1));
     if (!artId) return true;
     if (gs.bagCount(session, artId) >= num) return true;
     const recipe = recipeOf(artId);
     if (!recipe) return false;
+    // 花瓶未获得的配方现做必失败（花艺模块已缓存坏花瓶），直接判不可交付走拒绝
+    if (account?.id && rs.get(`badVase:${account.id}:${recipe.vaseId}`)) return false;
     const need = num - gs.bagCount(session, artId);
     return recipe.flowerIds.every((fid) => gs.bagCount(session, fid) >= need);
   };
@@ -2406,18 +2450,19 @@ registerModule("customerOrders", "顾客订单", async ({ session, log, signal, 
     return `${id}:${artId}×${num}(成品${gs.bagCount(session, artId)} 材料 ${mats})`;
   };
   log(`[顾客订单] 到访 ${npcIds.length} 个：${npcIds.slice(0, 6).map(describeOrder).join("；")}`);
-  let targets = npcIds;
+  let targets = npcIds.filter((id) => !isHandled(id, map[String(id)] || {}));
   if (conf.cultivable_only) {
-    targets = npcIds.filter((id) => canServe(map[String(id)] || {}));
+    targets = targets.filter((id) => canServe(map[String(id)] || {}));
     log(`[顾客订单] 可交付筛选后 ${targets.length}/${npcIds.length}（成品/配方材料）`);
     // 不可交付单若只过滤不拒绝，会永久占住到访位、新单不再生成（一号卡死实测）。
     // auto_reject 开时直接拒绝并生成新单；guestNpcIdList 传当前到访列表。
-    const stuck = npcIds.filter((id) => !targets.includes(id));
+    const stuck = npcIds.filter((id) => !targets.includes(id) && !isHandled(id, map[String(id)] || {}));
     if (conf.auto_reject && stuck.length) {
       for (const npcId of stuck) {
         if (signal?.aborted) return;
-        await step(session, log, "orderCustomer.rejectOrder",
+        const rv = await step(session, log, "orderCustomer.rejectOrder",
           { npcId, guestNpcIdList: npcIds }, `[顾客订单] 拒绝不可交付 ${npcId}`);
+        if ((rv && Object.keys(rv).length) || isDataErr()) markHandled(npcId, map[String(npcId)] || {});
         await sleep(stepDelay(opts));
       }
       const gen = await step(session, log, "orderCustomer.genOrder",
@@ -2426,7 +2471,7 @@ registerModule("customerOrders", "顾客订单", async ({ session, log, signal, 
       const freshIds = gs.numKeys(fresh).filter((id) => !targets.includes(id));
       for (const id of freshIds) {
         map[String(id)] = fresh[String(id)];
-        if (canServe(fresh[String(id)] || {})) targets.push(id);
+        if (!isHandled(id, fresh[String(id)] || {}) && canServe(fresh[String(id)] || {})) targets.push(id);
       }
       if (freshIds.length) log(`[顾客订单] 新生成 ${freshIds.length} 个，可交付合计 ${targets.length}`);
     }
@@ -2442,9 +2487,12 @@ registerModule("customerOrders", "顾客订单", async ({ session, log, signal, 
     if (artId && have < num) {
       const recipe = recipeOf(artId);
       if (recipe) {
-        await step(session, log, "flowerArt.makeFlowerArt",
+        const made = await step(session, log, "flowerArt.makeFlowerArt",
           { vaseId: recipe.vaseId, flowersIds: recipe.flowerIds, num: num - have },
           `[顾客订单] 现做花艺 ${artId}×${num - have}`);
+        if (made && Object.keys(made).length) {
+          for (const fid of recipe.flowerIds) demand.record(account?.id, fid, num - have);
+        }
         await sleep(stepDelay(opts));
       }
     }
@@ -2452,16 +2500,14 @@ registerModule("customerOrders", "顾客订单", async ({ session, log, signal, 
       { npcId, guestNpcIdList: npcIds }, `[顾客订单] 完成 ${npcId}`);
     if (v && Object.keys(v).length) {
       done++;
-      delete map[String(npcId)]; // 已交付的顾客从本地快照摘掉，避免下轮重复提交
-    } else {
-      const err = String(session.__lastStepError || "");
-      if (/\$dataErr|数据有误/.test(err)) {
-        // 顾客已离场/订单已被服务端替换，本地快照滞后：摘掉即可，不能去拒单（会再次 $dataErr）
-        delete map[String(npcId)];
-        log(`[顾客订单] ${npcId} 订单已失效（数据有误），本地移除`);
-      } else if (conf.auto_reject) {
-        await step(session, log, "orderCustomer.rejectOrder", { npcId, guestNpcIdList: npcIds }, `[顾客订单] 拒绝 ${npcId}`);
-      }
+      markHandled(npcId, o); // 已交付：摘掉本地与登录态快照，2 小时内不再重试
+    } else if (isDataErr()) {
+      // 顾客已离场/订单已被服务端替换/旧单残留：摘掉并标记，不能去拒单（会再次 $dataErr）
+      markHandled(npcId, o);
+      log(`[顾客订单] ${npcId} 订单已失效（数据有误），本地移除`);
+    } else if (conf.auto_reject) {
+      const rv = await step(session, log, "orderCustomer.rejectOrder", { npcId, guestNpcIdList: npcIds }, `[顾客订单] 拒绝 ${npcId}`);
+      if ((rv && Object.keys(rv).length) || isDataErr()) markHandled(npcId, o);
     }
     await sleep(stepDelay(opts));
   }
@@ -2573,7 +2619,7 @@ registerModule("teamOrders", "组团订单", async ({ session, log, signal, opts
 });
 
 // 宫廷特供（court_order：auto_complete / quality_filter / free_refresh_on_filtered）
-registerModule("courtOrder", "宫廷特供", async ({ session, log, signal, opts, cfg }) => {
+registerModule("courtOrder", "宫廷特供", async ({ session, log, signal, opts, cfg, account }) => {
   const conf = cfg?.court_order || {};
   if (conf.auto_complete === false) { log("[宫廷] 自动完成已关闭"); return; }
   await step(session, log, "orderPalace.enter", {}, "[宫廷] 看板");
@@ -2601,7 +2647,10 @@ registerModule("courtOrder", "宫廷特供", async ({ session, log, signal, opts
       log(`[宫廷] ${flowers.name(flowerId)} 库存 ${gs.bagCount(session, flowerId)} < ${needNum}，等种花补齐`); break;
     }
     const v = await step(session, log, "orderPalace.finishOrder", {}, `[宫廷] 交单 ${i + 1}`);
-    if (v && Object.keys(v).length) { done++; await sleep(stepDelay(opts)); continue; }
+    if (v && Object.keys(v).length) {
+      done++; demand.record(account?.id, flowerId, needNum);
+      await sleep(stepDelay(opts)); continue;
+    }
     break;
   }
   log(`[宫廷] 本轮 ${done} 单（排除品质 ${[...excluded].join("/") || "无"}）`);
@@ -2629,6 +2678,10 @@ function isShopCultivateState(v) {
   const infoOk = !!info && typeof info === "object" && !Array.isArray(info);
   const recOk = rec === undefined || (typeof rec === "object" && rec !== null && !Array.isArray(rec));
   if (!infoOk || !recOk || !hasMeta) return false;
+  const infoKeys = Object.keys(info);
+  // 真材料商店 infoMap 的 key 必须都在 c_shop_cultivate 静态商品表里（10001..10135），
+  // 排除其他恰好有 1..6/随机数字键与元字段的普通数据块（误判会导致买到“材料#xxx”）。
+  if (infoKeys.length && !infoKeys.every((k) => SHOP_CULTIVATE_BY_ID.has(Number(k)))) return false;
   const vals = Object.values(info);
   // infoMap 的 value 是 [itemId, price, ...]（至少两项）或价格数字
   return vals.length === 0 || vals.every((x) => Array.isArray(x) || typeof x === "number");
@@ -2636,12 +2689,19 @@ function isShopCultivateState(v) {
 function findShopCultivateState(session, response) {
   const scan = (root) => {
     if (!root || typeof root !== "object") return null;
+    const pick = (val) => {
+      if (isShopCultivateState(val)) return val;
+      if (val && typeof val === "object" && isShopCultivateState(val["0"])) return val["0"];
+      return null;
+    };
+    // 材料商店状态块固定为 150，优先命中，避免空货架时被其它相似结构块抢占
+    const direct150 = pick(root["150"]);
+    if (direct150) return { key: "150", state: direct150 };
     for (const k of Object.keys(root)) {
+      if (k === "150") continue;
       const val = root[k];
-      if (isShopCultivateState(val)) return { key: k, state: val };
-      if (val && typeof val === "object" && k !== "7" && k !== "31" && isShopCultivateState(val["0"])) {
-        return { key: k, state: val["0"] };
-      }
+      const st = pick(val);
+      if (st) return { key: k, state: st };
     }
     return null;
   };
@@ -2661,9 +2721,11 @@ function parseTimeMs(v) {
 registerModule("shopBuy", "商店购买", async ({ session, log, signal, opts, cfg }) => {
   const conf = cfg?.shop_buy || {};
   const goldLimit = Math.max(0, Number(conf.gold_limit ?? 0) || 0);
+  // 材料商店自动刷新：只执行刷新费用不超过该值（元宝）的刷新；0=不自动用元宝刷新
+  const yuanbaoRefreshLimit = Math.max(0, Math.floor(Number(conf.auto_refresh_yuanbao ?? 0) || 0));
   let spentGold = 0;
 
-  // 1) 金币材料商店：进入 → 按当前可见列表买金币定价材料
+  // 1) 金币材料商店：进入 → 买当前货架 → 免费刷新 → 再买新货架，直到当前货架卖完/免费刷新用完
   if (conf.material_shop !== false) {
     let enterV = null;
     try { enterV = await session.send("shopCultivate.enter", {}, 15000); } catch (e) {
@@ -2675,18 +2737,21 @@ registerModule("shopBuy", "商店购买", async ({ session, log, signal, opts, c
       log("[商店] 未取得材料商店状态（shopCultivate），跳过本轮购买");
     } else {
       const stateKey = found.key;
-      const liveState = () => {
-        const live = session.loginData?.[stateKey];
-        return live && typeof live === "object" ? live : found.state;
+      const pickState = (val) => {
+        if (isShopCultivateState(val)) return val;
+        if (val && typeof val === "object" && isShopCultivateState(val["0"])) return val["0"];
+        return null;
       };
-      const st0 = liveState();
-      const infoMap = st0?.["1"] ?? st0?.infoMap ?? {};
-      const bRecord = st0?.["6"] ?? st0?.bRecord ?? {};
-      const res = gs.resOf(session);
-      const gold = Number(res.gold ?? res["2"] ?? 0);
-      let remainingGold = Math.max(0, gold - goldLimit);
-
-      const rows = Object.entries(infoMap).map(([k, arr]) => {
+      let stateOverride = found.state || null;
+      const liveState = () => {
+        const liveSt = session.loginData?.[stateKey];
+        return stateOverride || pickState(liveSt) || liveSt || found.state;
+      };
+      const readState = () => {
+        const st = liveState() || {};
+        return { st, infoMap: st?.["1"] ?? st?.infoMap ?? {}, bRecord: st?.["6"] ?? st?.bRecord ?? {} };
+      };
+      const parseRows = (infoMap, bRecord, attempted) => Object.entries(infoMap).map(([k, arr]) => {
         const shopId = Number(k);
         const def = SHOP_CULTIVATE_BY_ID.get(shopId) || null;
         const price = Number(Array.isArray(arr) ? arr[1] : (arr?.["1"] ?? arr)) || Number(def?.priceNum ?? 0);
@@ -2698,33 +2763,54 @@ registerModule("shopBuy", "商店购买", async ({ session, log, signal, opts, c
           shopId, itemId, price, priceItemId,
           itemNum: Number(def?.itemNum ?? 1),
           limit, bought,
-          remaining: Math.max(0, limit - bought),
+          remaining: Math.max(0, limit - Math.max(bought, attempted.has(shopId) ? 1 : 0)),
           label: (itemId && (require("./itemnames").label ? require("./itemnames").label(itemId) : itemId)) || `材料#${shopId}`,
         };
       }).filter((r) => Number.isFinite(r.shopId) && r.shopId > 0);
 
-      if (!rows.length) {
-        log("[商店] 材料商店当前无可购买条目");
-      } else {
+      const res = gs.resOf(session);
+      const gold = Number(res.gold ?? res["2"] ?? 0);
+      let remainingGold = Math.max(0, gold - goldLimit);
+      let yuanbaoBalance = Number(res.yuanbao ?? res["1"] ?? 0);
+      const attempted = new Set();
+      const freeTimes = Math.max(0, Number(SHOP_CULTIVATE_STATIC.freeRefreshTimes ?? 0));
+      const autoCd = Math.max(0, Number(SHOP_CULTIVATE_STATIC.autoRefreshSeconds ?? 0)) * 1000;
+      const waitMin = Math.max(0, Number(conf.refresh_wait_minutes ?? 0) || 0);
+      let totalBought = 0, refreshCount = 0, paidRefreshCount = 0, spentYuanbao = 0, mrUsed = 0;
+      const maxPaid = yuanbaoRefreshLimit > 0 ? Math.min(yuanbaoRefreshLimit, 50) : 0;
+      const maxRounds = 1 + (conf.free_refresh ? Math.min(freeTimes, 10) : 0) + maxPaid;
+
+      for (let round = 0; round < maxRounds; round++) {
+        if (signal?.aborted) break;
+        const { st, infoMap, bRecord } = readState();
+        mrUsed = Math.max(mrUsed, Number(st?.["4"] ?? st?.mrCount ?? 0));
+        const rows = parseRows(infoMap, bRecord, attempted);
+        if (round === 0) {
+          if (!rows.length) {
+            log(`[商店] 材料商店当前无可购买条目（货架为空；免费刷新 ${mrUsed}/${freeTimes}${conf.free_refresh ? "" : "，free_refresh 未开启"}；元宝自动刷新上限 ${yuanbaoRefreshLimit}）`);
+          } else {
+            log(`[商店] 材料商店货架 ${rows.length} 项：${rows.map((r) => `${r.label}×${r.itemNum}(${r.price})`).join("、")}`);
+          }
+        }
         const candidates = rows.filter((r) => r.remaining > 0 && r.priceItemId === 11 && r.price > 0)
           .sort((a, b) => a.price - b.price || a.shopId - b.shopId);
         const blocked = rows.filter((r) => r.remaining > 0 && r.priceItemId !== 11);
-        if (blocked.length) log(`[商店] ${blocked.length} 项非金币定价，自动跳过`);
+        if (blocked.length && round === 0) log(`[商店] ${blocked.length} 项非金币定价，自动跳过`);
         const totalCost = candidates.reduce((s, r) => s + r.price, 0);
-        if (!candidates.length) {
-          log("[商店] 没有可购买的金币材料（均已售罄或无可买项）");
-        } else if (totalCost > remainingGold) {
+        if (candidates.length && totalCost > remainingGold) {
           log(`[商店] 金币不足：全部购买需 ${totalCost}，可用 ${remainingGold}（保留线 ${goldLimit}），按价格从低到高尽力购买`);
         }
         let boughtCount = 0;
         for (const r of candidates) {
           if (signal?.aborted) return;
           if (r.price > remainingGold) continue;
+          attempted.add(r.shopId);
           try {
             const v = await session.send("shopCultivate.buy", { shopId: r.shopId }, 12000);
             const n = Object.keys(v || {}).length;
             remainingGold -= r.price;
             spentGold += r.price;
+            totalBought++;
             boughtCount++;
             log(`[商店] 购买 ${r.label}×${r.itemNum}（${r.price}金币）→ ${n ? n + " 段" : "空"}`);
           } catch (e) {
@@ -2733,36 +2819,80 @@ registerModule("shopBuy", "商店购买", async ({ session, log, signal, opts, c
           }
           await sleep(stepDelay(opts));
         }
-        log(`[商店] 材料商店本轮购买 ${boughtCount}/${candidates.length} 项，花费 ${spentGold} 金币（剩余可用 ${remainingGold}）`);
+        if (boughtCount) log(`[商店] 本轮货架购买 ${boughtCount}/${candidates.length} 项（累计 ${totalBought} 项，花费 ${spentGold} 金币）`);
 
-        // 2) 免费刷新：需要开启 free_refresh，且免费次数未用完；距离自然刷新很近时等待自然刷新
-        if (conf.free_refresh && !signal?.aborted) {
-          const st1 = (() => {
-            const live = session.loginData?.[stateKey];
-            return live && typeof live === "object" ? live : st0;
-          })();
-          const mrCount = Number(st1?.["4"] ?? st1?.mrCount ?? 0);
-          const freeTimes = Math.max(0, Number(SHOP_CULTIVATE_STATIC.freeRefreshTimes ?? 0));
-          const larTime = parseTimeMs(st1?.["3"] ?? st1?.larTime);
-          const autoCd = Math.max(0, Number(SHOP_CULTIVATE_STATIC.autoRefreshSeconds ?? 0)) * 1000;
-          const naturalLeft = larTime && autoCd ? Math.max(0, larTime + autoCd - Date.now()) : null;
-          const waitMin = Math.max(0, Number(conf.refresh_wait_minutes ?? 0) || 0);
-          const allSoldOut = rows.every((r) => r.remaining <= 0) || boughtCount >= candidates.length;
-          if (mrCount >= freeTimes) {
-            log(`[商店] 免费刷新次数已用完（${mrCount}/${freeTimes}）`);
-          } else if (waitMin > 0 && naturalLeft != null && naturalLeft > 0 && naturalLeft < waitMin * 60000) {
-            log(`[商店] 距自然刷新仅剩 ${Math.ceil(naturalLeft / 60000)} 分钟（< 阈值 ${waitMin}），等待自然刷新不使用免费次数`);
-          } else if (allSoldOut) {
-            try {
-              const v = await session.send("shopCultivate.refresh", {}, 12000);
-              log(`[商店] 免费刷新材料商店（${mrCount + 1}/${freeTimes}）→ ${Object.keys(v || {}).length ? Object.keys(v).length + " 段" : "空"}`);
-            } catch (e) {
-              rethrowControlError(e);
-              log(`[商店] 免费刷新跳过：${String(e.message || e).slice(0, 50)}`);
-            }
-            await sleep(stepDelay(opts));
+        // 2) 刷新后继续购买新货架（即使本轮进入时货架为空也要刷新）：
+        //    先使用免费刷新；免费次数用完后，按 auto_refresh_yuanbao 上限自动用元宝刷新。
+        //    元宝刷新费用递增：第 4 次 1 元宝、第 5 次 2 元宝、第 6 次 3 元宝…（= mrUsed - freeTimes + 1）。
+        if (signal?.aborted) break;
+        let refreshCost = 0;
+        let refreshKind = "";
+        if (mrUsed < freeTimes) {
+          if (!conf.free_refresh) {
+            if (round === 0) log(`[商店] 免费刷新次数未用完（${mrUsed}/${freeTimes}）但免费刷新已关闭，停止刷新`);
+            break;
           }
+          refreshKind = "free";
+        } else {
+          const cost = mrUsed - freeTimes + 1;
+          if (yuanbaoRefreshLimit <= 0) {
+            if (round === 0) log(`[商店] 免费刷新次数已用完（${mrUsed}/${freeTimes}），元宝自动刷新上限为 0，停止刷新`);
+            break;
+          }
+          if (cost > yuanbaoRefreshLimit) {
+            log(`[商店] 下次元宝刷新需 ${cost} 元宝，超过设定上限 ${yuanbaoRefreshLimit}，停止刷新`);
+            break;
+          }
+          if (yuanbaoBalance < cost) {
+            log(`[商店] 元宝余额 ${yuanbaoBalance} 不足支付下次刷新 ${cost} 元宝，停止刷新`);
+            break;
+          }
+          refreshKind = "paid";
+          refreshCost = cost;
         }
+        const larTime = parseTimeMs(st?.["3"] ?? st?.larTime);
+        const naturalLeft = larTime && autoCd ? Math.max(0, larTime + autoCd - Date.now()) : null;
+        if (waitMin > 0 && naturalLeft != null && naturalLeft > 0 && naturalLeft < waitMin * 60000) {
+          if (round === 0) log(`[商店] 距自然刷新仅剩 ${Math.ceil(naturalLeft / 60000)} 分钟（< 阈值 ${waitMin}），等待自然刷新不使用免费/元宝刷新`);
+          break;
+        }
+        const stillAffordable = candidates.some((r) => !attempted.has(r.shopId));
+        if (stillAffordable) break; // 有货但因金币保留线买不起，刷新也没用
+        try {
+          const v = await session.send("shopCultivate.refresh", {}, 12000);
+          mrUsed += 1;
+          if (refreshKind === "paid") {
+            paidRefreshCount += 1;
+            spentYuanbao += refreshCost;
+            yuanbaoBalance -= refreshCost;
+          } else {
+            refreshCount += 1;
+          }
+          const rf = findShopCultivateState(session, v);
+          if (rf) stateOverride = rf.state;
+          // 部分网关响应只回增量/不刷新本地 150 块，这里重新进入一次商店拿最新货架
+          try {
+            const reV = await session.send("shopCultivate.enter", {}, 15000);
+            const rf2 = findShopCultivateState(session, reV);
+            if (rf2) stateOverride = rf2.state;
+          } catch (e) {
+            rethrowControlError(e);
+          }
+          const afterInfo = (() => { const a = readState(); return Object.keys(a.infoMap || {}).length; })();
+          const refreshLabel = refreshKind === "paid"
+            ? `元宝刷新材料商店（花费 ${refreshCost} 元宝，今日手动刷新第 ${mrUsed} 次）`
+            : `免费刷新材料商店（${mrUsed}/${freeTimes}）`;
+          log(`[商店] ${refreshLabel} → ${Object.keys(v || {}).length ? Object.keys(v || {}).length + " 段" : "空"}，新货架 ${afterInfo} 项`);
+        } catch (e) {
+          rethrowControlError(e);
+          log(`[商店] ${refreshKind === "paid" ? "元宝刷新" : "免费刷新"}跳过：${String(e.message || e).slice(0, 50)}`);
+          break;
+        }
+        await sleep(stepDelay(opts));
+      }
+
+      if (totalBought || refreshCount || paidRefreshCount) {
+        log(`[商店] 材料商店本轮合计购买 ${totalBought} 项（免费刷新 ${refreshCount} 次，元宝刷新 ${paidRefreshCount} 次，花费 ${spentYuanbao} 元宝），花费 ${spentGold} 金币（剩余可用 ${remainingGold}）`);
       }
     }
   }
@@ -2874,7 +3004,7 @@ async function collectFlowerArtRewards(session, log, signal, opts, conf) {
   }
 }
 
-registerModule("flowerArt", "花艺", async ({ session, log, signal, opts, cfg }) => {
+registerModule("flowerArt", "花艺", async ({ session, log, signal, opts, cfg, account }) => {
   const conf = cfg?.flower_art || {};
   await collectFlowerArtRewards(session, log, signal, opts, conf);
   const rackMap = () => gs.totMap(gs.block(session, 104));
@@ -2919,8 +3049,15 @@ registerModule("flowerArt", "花艺", async ({ session, log, signal, opts, cfg }
   // 按配置仅在有空架时制作。配方材料来自参考站花艺表，未配置配方时使用库存可满足的配方。
   if (conf.auto_make && needed > 0) {
     const bag = { ...gs.bagOf(session) };
+    // 花瓶未获得的配方制作必回 flowerArt_tips1。原逻辑按售价排序每轮
+    // 重试同样的前 10 个高价配方（2026-12-27 双号制作 1975 次全失败、
+    // 成功 0 次），永远轮不到能做的低价配方。坏花瓶缓存 24 小时
+    // （runstate 落盘），过滤后自然下探到可制作配方；24h 后复检一次，
+    // 活动拿到新花瓶也能恢复。
+    const rs = require("./runstate");
+    const badVase = (vaseId) => !!(account?.id && rs.get(`badVase:${account.id}:${vaseId}`));
     const candidates = selected.map((r) => ({ ...r, stock: r.flowerIds.map((id) => Number(bag[String(id)] ?? 0)) }))
-      .filter((r) => r.stock.every((n) => n > 0));
+      .filter((r) => r.stock.every((n) => n > 0) && !badVase(r.vaseId));
     if (conf.sort_strategy === "stock") candidates.sort((a, b) => Math.min(...b.stock) - Math.min(...a.stock) || a.itemId - b.itemId);
     else candidates.sort((a, b) => b.salePrice - a.salePrice || a.itemId - b.itemId);
     let makeTries = 0;
@@ -2934,7 +3071,14 @@ registerModule("flowerArt", "花艺", async ({ session, log, signal, opts, cfg }
       const v = await step(session, log, "flowerArt.makeFlowerArt",
         { vaseId: recipe.vaseId, flowersIds: recipe.flowerIds, num: count }, `[花艺] 制作 ${recipe.label} ×${count}`);
       // 首选配方花瓶未获得等单配方失败不终止整轮：换下一个配方继续试（上限 10 个）
-      if (!v || !Object.keys(v).length) { await sleep(stepDelay(opts)); continue; }
+      if (!v || !Object.keys(v).length) {
+        if (account?.id && /flowerArt_tips1|尚未获得花瓶/.test(session.__lastStepError || "")) {
+          rs.set(`badVase:${account.id}:${recipe.vaseId}`, { at: Date.now(), until: Date.now() + 24 * 3600 * 1000 });
+          log(`[花艺] 花瓶 ${recipe.vaseId} 未获得，24 小时内跳过该花瓶配方`);
+        }
+        await sleep(stepDelay(opts)); continue;
+      }
+      for (const [id, n] of materials) demand.record(account?.id, id, count * n);
       needed -= count;
       expectedArt.set(recipe.itemId, Number(expectedArt.get(recipe.itemId) ?? initialArtBag[String(recipe.itemId)] ?? 0) + count);
       for (const [id, n] of materials) bag[String(id)] = Math.max(0, Number(bag[String(id)] || 0) - count * n);
@@ -3622,26 +3766,37 @@ registerModule("guildShare", "公会分享", async ({ session, log, signal, opts
     const members = gs.block(session, 25)?.["108"] || list?.["25"]?.["108"] || [];
     const me = gs.myGameUid(session);
     const targets = new Set((conf.take_member_targets || []).map(Number).filter(Boolean));
+    // 收取特定鲜花：开启后只收 share_take_flower_ids 中的花，其他花跳过
+    const takeOnlySpecific = conf.share_take_specific === true;
+    const takeFlowerIds = new Set((conf.share_take_flower_ids || []).map(Number).filter(Boolean));
+    const specificReady = !takeOnlySpecific || takeFlowerIds.size > 0;
+    if (takeOnlySpecific && !takeFlowerIds.size) {
+      log("[分享] 已开启收取特定鲜花但未选择鲜花列表，跳过收取");
+    }
     const todayStart = Math.floor((Date.now() + 8 * 3600000) / 86400000) * 86400000 - 8 * 3600000;
     const tdyTake = Number(share["3"] ?? 0) >= todayStart ? Number(share["2"] ?? 0) : 0;
-    let remain = Math.max(0, 4 - tdyTake);
+    let remain = specificReady ? Math.max(0, 4 - tdyTake) : 0;
     let taken = 0;
+    const skippedByFlower = { n: 0 };
     const rows = (Array.isArray(members) ? members : [])
       .map((m) => ({ uid: Number(m?.["0"] ?? 0), slots: m?.["1"] || {} }))
       .filter((m) => m.uid > 0 && m.uid !== me && (!targets.size || targets.has(m.uid)));
-    log(`[分享] 成员 ${rows.length} 个，今日已收 ${tdyTake}/4`);
+    log(`[分享] 成员 ${rows.length} 个，今日已收 ${tdyTake}/4${takeOnlySpecific ? `（收取特定鲜花 ${takeFlowerIds.size} 种）` : ""}`);
     for (const m of rows) {
       if (signal?.aborted || remain <= 0) break;
       for (const slotId of gs.numKeys(m.slots)) {
         if (signal?.aborted || remain <= 0) break;
         const slot = m.slots[String(slotId)] || {};
-        if (!Number(slot["0"]) || Number(slot["2"] ?? 0) >= Number(slot["1"] ?? 0)) continue;
+        const flowerId = Number(slot["0"]);
+        if (!flowerId || Number(slot["2"] ?? 0) >= Number(slot["1"] ?? 0)) continue;
+        if (takeOnlySpecific && !takeFlowerIds.has(flowerId)) { skippedByFlower.n++; continue; }
         const v = await step(session, log, "fmlFlowerShare.take",
-          { dstUid: m.uid, slotId }, `[分享] 收取成员位${slotId}（花 ${slot["0"]}）`);
+          { dstUid: m.uid, slotId }, `[分享] 收取成员位${slotId}（花 ${flowerId}）`);
         if (v && Object.keys(v).length) { taken++; remain--; }
         await sleep(Math.min(stepDelay(opts), 900));
       }
     }
+    if (skippedByFlower.n) log(`[分享] 按收取特定鲜花列表跳过 ${skippedByFlower.n} 个槽位`);
     if (taken) log(`[分享] 本轮收取 ${taken} 次`);
     // 自己分享位的隔日奖励：槽位 shareStartTime 非今日才 recvRwd
     const giftSlots = slotIds.filter((id) => {
@@ -3786,6 +3941,7 @@ registerModule("guildRace", "公会竞赛", async ({ session, log, signal, opts,
       param: Array.isArray(t["6"]) ? t["6"].map(Number) : [],
       target: Number(t["7"] ?? 0), done: Number(t["8"] ?? 0),
       score: Number(t["10"] ?? 0), uid: Number(t["12"] ?? 0),
+      isUpgrade: !(t["14"] == null || t["14"] === 0 || t["14"] === "0" || t["14"] === false || t["14"] === ""),
     }))
     .filter((t) => t.msId > 0);
   let mine = list.filter((t) => me && t.uid === me);
@@ -3810,18 +3966,24 @@ registerModule("guildRace", "公会竞赛", async ({ session, log, signal, opts,
   // 接新任务：无进行中任务时，按分数从高到低挑可接的（避开他人已做一半的）
   if ((conf.race_auto_take || conf.race_auto_do_task) && !mine.length && available.length) {
     const takeIds = new Set((conf.take_flower_ids || []).map(Number).filter(Boolean));
+    const skipUpgraded = conf.race_avoid_upgraded !== false;
+    const upgradedSkipped = skipUpgraded ? available.filter((t) => t.isUpgrade).length : 0;
     const candidates = available
       .filter((t) => !(conf.race_avoid_in_progress && t.done > 0))
+      .filter((t) => !(skipUpgraded && t.isUpgrade))
       .filter((t) => !takeIds.size || t.param.some((id) => takeIds.has(id)))
       .sort((a, b) => b.score - a.score);
     const pick = candidates[0];
     if (pick) {
+      if (upgradedSkipped) log(`[竞赛] 跳过升级任务 ${upgradedSkipped} 个（不接取升级任务已开启）`);
       const v = await step(session, log, "fmlRace.takeTask", { taskMsId: pick.msId },
         `[竞赛] 接位${pick.gridId}（分 ${pick.score}，目标 ${pick.target}）`);
       if (v && Object.keys(v).length) mine = [pick];
       await sleep(Math.max(300, Number(conf.race_take_delay ?? 1500)));
     } else {
-      log("[竞赛] 可接任务均被筛选条件排除，本轮不接");
+      log(upgradedSkipped
+        ? `[竞赛] 可接任务均被筛选条件排除，本轮不接（已跳过升级任务 ${upgradedSkipped} 个）`
+        : "[竞赛] 可接任务均被筛选条件排除，本轮不接");
     }
   }
 

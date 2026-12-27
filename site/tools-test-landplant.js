@@ -7,6 +7,9 @@
  *   3) restock 模式下 specific_flower_ids 不当过滤器（不会种出 0 块）
  *   4) 指定了「未培育」的花：花种池为空 → 跳过种植（不瞎种不可种的花）
  */
+// 隔离持久运行状态，避免用例间（如坏花 7 天回避）互相污染
+const _os = require("os"), _path = require("path"), _fs = require("fs");
+process.env.GARDEN_RUNSTATE_FILE = _path.join(_fs.mkdtempSync(_path.join(_os.tmpdir(), "garden-landplant-")), "runstate.json");
 const engine = require("./lib/engine");
 // 拦截 registerModule，抓取真实 run 函数（engine.listModules 不导出 run）
 const captured = {};
@@ -68,6 +71,7 @@ function baseConf(over) {
   }, over);
 }
 
+let scenarioSeq = 0;
 async function runScenario(name, conf, opts = {}) {
   const calls = [];
   const loginData = { "7": { "0": { "32": opts.bag || BAG } }, "100": emptyLands(opts.lands ?? 20), "101": opts.cult || CULT };
@@ -75,7 +79,7 @@ async function runScenario(name, conf, opts = {}) {
   const logs = [];
   const ctx = {
     session,
-    account: { id: 2 },
+    account: { id: opts.accountId ?? (++scenarioSeq) },
     log: (s) => logs.push(s),
     signal: { aborted: false },
     opts: engine.resolveOpts({}),

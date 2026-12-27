@@ -84,7 +84,9 @@ function defaultConfig() {
       auto_delete_inactive_days: 0,
     },
     reconnect: {
-      enabled: true, delay_minutes: 1, max_retries: 10,
+      // initial_delay_minutes：掉线/会话失效后首次重连前等待分钟数，0=即时重连（默认）；
+      // delay_minutes 是重连失败后的重试间隔。
+      enabled: true, initial_delay_minutes: 0, delay_minutes: 1, max_retries: 10,
       types: {
         kicked: { enabled: true, delay_minutes: 1, max_retries: 10 },
         network: { enabled: true, delay_minutes: 1, max_retries: 10 },
@@ -104,7 +106,7 @@ function defaultConfig() {
       hire_ticket_limit: 0, enable_auto_buy_ticket: false, buy_ticket_yuanbao_limit: 25,
       hire_reserve_count: 0, hire_book_tier: 0,
     },
-    shop_buy: { gold_limit: 0, video_gift: false, free_refresh: false, material_shop: true, refresh_wait_minutes: 0 },
+    shop_buy: { gold_limit: 0, video_gift: false, free_refresh: true, material_shop: true, refresh_wait_minutes: 0, auto_refresh_yuanbao: 0 },
     vip_shop: {
       water_daily_purchase_limit: 0, speed_card_daily_purchase_limit: 0, flower_coin_reserve: 0,
     },
@@ -146,6 +148,7 @@ function defaultConfig() {
     guild: {
       race_box: true, take_mode: "quality", land_plant: false, plant_mode: "quality",
       share_auto: true, share_mode: "most_stock", share_take: true, build_video: true,
+      share_take_specific: false, share_take_flower_ids: [],
       land_harvest: true, redpack_auto: true, energy_forest: true,
       race_priority: {
         vip_shop: 0, cultivate: 3, flower_art: 2, pearl_hire: 3, court_order: 2, flower_rack: 2,
@@ -163,7 +166,8 @@ function defaultConfig() {
         normal: { max: 0, min: 0 }, origin_gold: { max: 0, min: 0 }, self_upgraded: { max: 0, min: 1 },
         other_upgraded: { max: 0, min: 0 }, e: { max: 0, min: 0 },
       },
-      race_avoid_in_progress: true, race_delete_flower_ids: [], race_land_harvest_mode: "all",
+      race_avoid_in_progress: true, race_avoid_upgraded: true,
+      race_delete_flower_ids: [], race_land_harvest_mode: "all",
       race_land_harvest_exclude_ids: [], race_land_harvest_include_ids: [], race_speed_card_clear_non_task: false,
       // 公会商店（模块 guild_shop）
       shop_coin_reserve: 0, shop_auto_unlock: false, shop_unlock_target: 0,
@@ -192,7 +196,7 @@ function defaultConfig() {
       water_bucket_threshold: 0, water_bucket_fallback_time: "",
     },
     land_plant: {
-      auto_plant: true, keep_water: 0, plant_mode: "restock", speed_limit: 20, unlock_land: true,
+      auto_plant: true, keep_water: 0, plant_mode: "demand", speed_limit: 20, unlock_land: true,
       video_speed: true, auto_harvest: true, restock_count: 1500, task_priority: true,
       quality_filter: [], use_speed_card: false, plant_blacklist: [], flower_level_max: 0,
       flower_level_min: 0, plant_group_size: 1, custom_plant_lands: 0, specific_flower_ids: [],
@@ -200,6 +204,8 @@ function defaultConfig() {
       harvest_delay_minutes: 0, free_speedup_threshold: 1,
       // 规整种植：按地块分组种同一种花；置顶花朵单独补库存数量
       grouped_plant_enabled: false, top_restock_count: 0,
+      // demand 模式：按订单实际消耗补种，库存覆盖目标天数
+      demand_cover_days: 7, demand_min_rate: 1,
     },
     activity: {
       yule: {

@@ -161,6 +161,100 @@ const baseCtx = (session, cfg, logs) => ({
     assert.equal(ops.filter((o) => o.op === "shopCultivate.buy").length, 0, "可花 2500 < 3200，不应购买");
   });
 
+  await check("材料商店货架为空时自动免费刷新并购买刷新后的材料（园土）", async () => {
+    const ops = [];
+    const state = { "1": {}, "4": 0, "6": {}, "3": Date.now() };
+    const session = {
+      loginData: { "7": { "0": { "44": 50000, "41": 0, "32": {} } }, "150": state },
+      async send(op, body) {
+        ops.push({ op, body });
+        if (op === "shopCultivate.enter") return { "150": state };
+        if (op === "shopCultivate.buy") { state["6"][String(body.shopId)] = 1; return { "150": {} }; }
+        if (op === "shopCultivate.refresh") {
+          state["4"] = Number(state["4"] || 0) + 1;
+          state["1"] = Number(state["4"]) === 1 ? { "10020": [1422, 3200] } : {};
+          return { "150": state };
+        }
+        return {};
+      },
+    };
+    const logs = [];
+    await mod("shopBuy")(baseCtx(session, { shop_buy: { material_shop: true, free_refresh: true, gold_limit: 0 } }, logs));
+    assert.ok(ops.filter((o) => o.op === "shopCultivate.refresh").length >= 1, "空货架应触发免费刷新");
+    assert.ok(ops.some((o) => o.op === "shopCultivate.buy" && o.body.shopId === 10020), "应购买刷新后的园土");
+    assert.ok(logs.some((l) => /购买 园土×1/.test(l)), "日志应显示购买园土");
+    const def = accountconfig.defaultConfig().shop_buy;
+    assert.equal(def.free_refresh, true, "free_refresh 默认应为 true");
+  });
+
+  await check("材料商店状态识别跳过伪状态块（不误买材料#1）", async () => {
+    const ops = [];
+    const real = { "1": { "10020": [1422, 3200] }, "4": 0, "6": {}, "3": Date.now() };
+    const fake = { "1": { "1": [1, 1], "2": [2, 300109], "4": [4, 1798375691699] }, "2": 1, "3": 2, "4": 3, "6": {} };
+    const session = {
+      loginData: { "7": { "0": { "44": 50000, "41": 0, "32": {} } }, "99": fake, "150": real },
+      async send(op, body) {
+        ops.push({ op, body });
+        if (op === "shopCultivate.enter") return {};
+        if (op === "shopCultivate.buy") return { "150": {} };
+        return {};
+      },
+    };
+    await mod("shopBuy")(baseCtx(session, { shop_buy: { material_shop: true, free_refresh: false, gold_limit: 0 } }, []));
+    assert.ok(ops.some((o) => o.op === "shopCultivate.buy" && o.body.shopId === 10020), "应识别真实 150 号商店状态并购买园土");
+    assert.ok(!ops.some((o) => o.op === "shopCultivate.buy" && o.body.shopId === 1), "不得误买伪状态块中的材料#1");
+  });
+
+  await check("材料商店元宝自动刷新只执行不超过上限的刷新", async () => {
+    const ops = [];
+    const state = { "1": { "10020": [1463, 3200] }, "4": 3, "6": {}, "3": Date.now() };
+    const shelves = [10020, 10021, 10022, 10023];
+    let refreshIdx = 0;
+    const session = {
+      loginData: { "7": { "0": { "44": 50000, "41": 100, "32": {} } }, "150": state },
+      async send(op, body) {
+        ops.push({ op, body });
+        if (op === "shopCultivate.enter") return { "150": state };
+        if (op === "shopCultivate.buy") { state["6"][String(body.shopId)] = 1; return { "150": {} }; }
+        if (op === "shopCultivate.refresh") {
+          state["4"] = Number(state["4"] || 0) + 1;
+          refreshIdx += 1;
+          const id = shelves[refreshIdx];
+          state["1"] = id ? { [String(id)]: [1463, 3200] } : {};
+          return { "150": state };
+        }
+        return {};
+      },
+    };
+    const logs = [];
+    await mod("shopBuy")(baseCtx(session, { shop_buy: { material_shop: true, free_refresh: true, auto_refresh_yuanbao: 2, gold_limit: 0 } }, logs));
+    assert.equal(ops.filter((o) => o.op === "shopCultivate.refresh").length, 2, "上限 2 元宝：第4次1元宝、第5次2元宝，第6次3元宝应停止");
+    assert.deepEqual(ops.filter((o) => o.op === "shopCultivate.buy").map((o) => o.body.shopId), [10020, 10021, 10022], "每轮刷新后的货架都应购买");
+    assert.ok(logs.some((l) => /元宝刷新 2 次，花费 3 元宝/.test(l)), "日志应汇总元宝刷新次数和花费");
+    const def = accountconfig.defaultConfig().shop_buy;
+    assert.equal(def.auto_refresh_yuanbao, 0, "元宝自动刷新默认应为 0（不刷新）");
+    const schema = require("./public/config-schema.json");
+    const shopCard = schema.cards.find((c) => c.id === "mod-shop-giftbag");
+    assert.ok(shopCard.fields.some((f) => f.path === "shop_buy.auto_refresh_yuanbao" && f.label === "材料商店自动刷新"), "礼包与材料商店卡片应有材料商店自动刷新字段");
+  });
+
+  await check("材料商店元宝自动刷新上限为 0 时不使用元宝刷新", async () => {
+    const ops = [];
+    const state = { "1": { "10020": [1463, 3200] }, "4": 3, "6": {}, "3": Date.now() };
+    const session = {
+      loginData: { "7": { "0": { "44": 50000, "41": 100, "32": {} } }, "150": state },
+      async send(op, body) {
+        ops.push({ op, body });
+        if (op === "shopCultivate.enter") return { "150": state };
+        if (op === "shopCultivate.buy") { state["6"][String(body.shopId)] = 1; return { "150": {} }; }
+        if (op === "shopCultivate.refresh") { state["4"] = Number(state["4"] || 0) + 1; return { "150": state }; }
+        return {};
+      },
+    };
+    await mod("shopBuy")(baseCtx(session, { shop_buy: { material_shop: true, free_refresh: true, auto_refresh_yuanbao: 0, gold_limit: 0 } }, []));
+    assert.equal(ops.filter((o) => o.op === "shopCultivate.refresh").length, 0, "上限为 0 时不得用元宝刷新");
+  });
+
   await check("Server酱 SendKey 解析与推送（Turbo / v3）", async () => {
     assert.equal(serverchan.parseSendKey("SCTabc").version, 2);
     assert.equal(serverchan.parseSendKey("SCTabc").key, "SCTabc");
@@ -221,6 +315,22 @@ const baseCtx = (session, cfg, logs) => ({
     const schema = require("./public/config-schema.json");
     const card = schema.cards.find((c) => c.id === "mod-video-double");
     assert.ok(card.fields.some((f) => f.path === "video_double.serverchan_sendkey"));
+  });
+
+  await check("礼包与材料商店含金币材料独立开关且默认开启", async () => {
+    const fs = require("node:fs");
+    const d = accountconfig.defaultConfig();
+    assert.equal(d.shop_buy.material_shop, true, "默认配置 shop_buy.material_shop 应为 true");
+    const schema = require("./public/config-schema.json");
+    const card = schema.cards.find((c) => c.id === "mod-shop-giftbag");
+    assert.ok(card, "应存在礼包与材料商店卡片");
+    assert.equal(card.moduleKey, "shop_giftbag");
+    const field = card.fields.find((f) => f.path === "shop_buy.material_shop");
+    assert.ok(field, "卡片内应有 shop_buy.material_shop 独立开关");
+    assert.ok(/金币材料|材料商店/.test(field.label), "开关标签应可辨识");
+    const appSrc = fs.readFileSync("./public-v2/app.js", "utf8");
+    const paidLine = appSrc.split(/\r?\n/).find((l) => l.includes("const isPaidField"));
+    assert.ok(paidLine && /shop_buy\\\.material_shop/.test(paidLine), "金币材料开关不应被标为付费/消耗项（否则前端默认关/弹确认）");
   });
 
   console.log(fail === 0 ? "ALL PASS" : `${fail} FAILED`);

@@ -524,7 +524,13 @@
     {
      "path": "shop_buy.free_refresh",
      "label": "免费刷新",
-     "tooltip": "材料商店买完后自动使用免费刷新次数。",
+     "tooltip": "材料商店买完当前货架后自动使用免费刷新次数（默认开启，每天 3 次）；当前货架为空时也会先刷新再购买新上架的园土/稻壳炭土等材料。",
+     "options": []
+    },
+    {
+     "path": "shop_buy.auto_refresh_yuanbao",
+     "label": "材料商店自动刷新",
+     "tooltip": "材料商店自动使用元宝刷新：只执行刷新费用不超过所填元宝数的刷新（免费次数用完后，第 4 次起依次为 1、2、3、4…元宝）；0 表示不自动用元宝刷新。",
      "options": []
     },
     {
@@ -1923,7 +1929,7 @@
     {
      "path": "guild.race_land_harvest_mode",
      "label": "全部",
-     "tooltip": "",
+     "tooltip": "实际属于公会土地模块：竞赛期间公会土地的收获模式。全部=一键收获全部公会土地；仅指定花朵=只收获指定花种的地块；排除指定花朵=收获除指定花种外的地块（对应列表见公会土地卡片）。",
      "options": [
       {
        "label": "全部",
@@ -1942,7 +1948,7 @@
     {
      "path": "guild.take_mode",
      "label": "收取模式",
-     "tooltip": "",
+     "tooltip": "选项为指定品质/指定花朵/指定成员（任意花），原意是收取规则；当前版本代码只打印接单模式日志，未参与实际筛选，修改暂不生效。",
      "options": [
       {
        "label": "指定品质",
@@ -1961,7 +1967,7 @@
     {
      "path": "guild.take_quality_filter",
      "label": "收取品质",
-     "tooltip": "只收取指定品质的花，请至少选择一个品质",
+     "tooltip": "公会竞赛接任务时生效：只接取花朵品质在所选列表中的竞赛任务，留空表示不限品质。只影响竞赛任务，不影响公会分享收取。",
      "options": [
       {
        "label": "凡",
@@ -1988,13 +1994,13 @@
     {
      "path": "guild.take_flower_ids",
      "label": "收取花朵",
-     "tooltip": "只收取指定的花朵，请至少选择一个花朵",
+     "tooltip": "公会竞赛接任务时生效：只接取指定花种的竞赛任务，留空表示不限花种。只影响竞赛任务，不影响公会分享收取。",
      "options": []
     },
     {
      "path": "guild.take_member_targets",
      "label": "指定成员",
-     "tooltip": "只收取指定公会成员分享的任意花朵。优先从列表选择以保存主页ID；也可手动输入完整昵称或主页ID",
+     "tooltip": "实际用于公会分享的收取：只收取这些成员（主页ID）分享的鲜花，留空表示不限制成员。与竞赛任务无关。",
      "options": []
     },
     {
@@ -2025,6 +2031,12 @@
      "path": "guild.race_avoid_in_progress",
      "label": "避开接有进度的任务",
      "tooltip": "避开已有完成进度的任务（可能是他人放弃的任务）",
+     "options": []
+    },
+    {
+     "path": "guild.race_avoid_upgraded",
+     "label": "不接取升级任务",
+     "tooltip": "开启后不自动接取升级后的竞赛任务（任务 isUpgrade 标记为已升级时跳过）；默认开启",
      "options": []
     },
     {
@@ -2279,6 +2291,18 @@
      "path": "guild.share_take",
      "label": "收取分享",
      "tooltip": "",
+     "options": []
+    },
+    {
+     "path": "guild.share_take_specific",
+     "label": "收取特定鲜花",
+     "tooltip": "开启后，公会分享的收取只收下方列表中的鲜花，其他鲜花不收取；关闭则收取所有可收的分享鲜花。",
+     "options": []
+    },
+    {
+     "path": "guild.share_take_flower_ids",
+     "label": "收取鲜花列表",
+     "tooltip": "「收取特定鲜花」开启时生效：只收取这些花种的分享；可搜索花名或编号添加。开启但未选择鲜花时不收取任何分享。",
      "options": []
     }
    ]

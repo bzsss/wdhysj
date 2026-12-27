@@ -30,6 +30,10 @@ check("app.js 无 $().forEach / $().map 误用", misuse.length === 0,
   misuse.map((x) => `L${x.n}: ${x.l.trim()}`).join(" | "));
 check("ruleeditor 绑定使用 querySelectorAll", /\$\$\("\[data-ruleeditor\]",\s*root\)\.forEach/.test(src));
 check("objeditor 绑定使用 querySelectorAll", /\$\$\("\[data-objeditor\]",\s*root\)\.forEach/.test(src));
+check("设置/日志搜索框改为 change + 回车触发（不在 input 实时重渲染）",
+  !/\$\("#settings-search"\)\.addEventListener\("input"/.test(src)
+  && !/\$\("#log-search"\)\.addEventListener\("input"/.test(src)
+  && /applySettingsSearch/.test(src) && /applyLogSearch/.test(src));
 
 /* 2) 抽取 bindConfigEditors 行为测试 */
 function extractFn(name) {
