@@ -83,6 +83,7 @@ function defaultConfig() {
       reject_all_on_startup: false, max_friend_count: 0, auto_delete_minutes: 0,
       auto_delete_inactive_days: 0,
     },
+    redeem_code: { max_fail: 3, max_per_round: 15 },
     reconnect: {
       // initial_delay_minutes：掉线/会话失效后首次重连前等待分钟数，0=即时重连（默认）；
       // delay_minutes 是重连失败后的重试间隔。
@@ -98,13 +99,14 @@ function defaultConfig() {
     zoo: {
       auto_feed: true, auto_recall: true, auto_stroke: true, auto_buy_food: true,
       auto_handle_event: true, auto_buy_food_on_demand: false,
+      elim_enabled: false, elim_type: 3, elim_max_play: 80,
     },
     pearl: {
       enable_hire: true, hire_source: ["friend", "recommend", "enemy"], enable_protect: false,
       hire_level_max: 0, hire_level_min: 0, enable_auto_draw: true, enable_free_pearl: true,
       enable_video_pearl: true,
       hire_ticket_limit: 0, enable_auto_buy_ticket: false, buy_ticket_yuanbao_limit: 25,
-      hire_reserve_count: 0, hire_book_tier: 0,
+      hire_reserve_count: 0, hire_book_tier: 0, hire_uids: [], hire_max_place: 3,
     },
     shop_buy: { gold_limit: 0, video_gift: false, free_refresh: true, material_shop: true, refresh_wait_minutes: 0, auto_refresh_yuanbao: 0 },
     vip_shop: {
@@ -126,6 +128,7 @@ function defaultConfig() {
       auto_recv_dispatch_reward: false,
       // 派遣细化：指定花灵 / 只派双倍 / 每槽数量
       selected_elves_id: [], dispatch_double_only: false, dispatch_elves_count: 1,
+      dispatch_item_id: 0, dispatch_elves_id: 0,
     },
     flower_art: {
       auto_put: false, auto_make: false, put_count: 12, album_reward: false, sort_strategy: "price",
@@ -150,6 +153,7 @@ function defaultConfig() {
       share_auto: true, share_mode: "most_stock", share_take: true, build_video: true,
       share_take_specific: false, share_take_flower_ids: [],
       land_harvest: true, redpack_auto: true, energy_forest: true,
+      share_dst_uid: 0, redpack_batch_id: 1, race_upgrade_paid: false,
       race_priority: {
         vip_shop: 0, cultivate: 3, flower_art: 2, pearl_hire: 3, court_order: 2, flower_rack: 2,
         friend_steal: 3, land_harvest: 1, pet_interact: 3, material_shop: 3, customer_order: 2,

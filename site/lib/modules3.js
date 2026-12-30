@@ -2219,19 +2219,36 @@ function parseResidentRequirements(order) {
 registerModule("residentOrders", "居民订单", async ({ session, log, signal, opts, cfg, account }) => {
   const conf = cfg?.resident_orders || {};
   if (!orderGuard(conf, log, "居民订单")) return;
+  const limit = Math.max(1, Number(conf.daily_finish_limit ?? 50) || 50);
+  // 每日上限必须跨轮次/重启累计（旧实现只限制单轮 done，模块一天跑多轮会超过 200）。
+  // 按北京时间（UTC+8）自然日切分，状态落 runstate（site/data/runstate.json）。
+  const rs = require("./runstate");
+  const dayKey = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+  const doneKey = `residentDone:${account?.id || gs.myGameUid(session) || ""}`;
+  const doneRec = rs.get(doneKey);
+  let doneToday = doneRec && doneRec.day === dayKey ? Math.max(0, Number(doneRec.count) || 0) : 0;
+  if (doneToday >= limit) {
+    log(`[居民订单] 今日已完成 ${doneToday}/${limit} 单（达到每日上限），本轮跳过`);
+    return;
+  }
   await step(session, log, "orderFlower.enter", {}, "[居民订单] 看板");
   const orderMap = gs.block(session, 105)?.["0"]?.["1"] || {};
   const boxIds = gs.numKeys(orderMap);
   if (!boxIds.length) { log("[居民订单] 没有待交订单"); return; }
 
-  const limit = Math.max(1, Number(conf.daily_finish_limit ?? 50) || 50);
   const qf = (conf.quality_filter || []).map(Number).filter(Boolean);
   const now = Date.now();
   let done = 0;
   let skipped = 0;
   let frequentStreak = 0;
+  const runCap = Math.max(0, limit - doneToday);
+  const bumpDone = () => {
+    done++;
+    doneToday++;
+    rs.set(doneKey, { day: dayKey, count: doneToday, at: Date.now() });
+  };
   for (const boxId of boxIds) {
-    if (signal?.aborted || done >= limit) break;
+    if (signal?.aborted || done >= runCap) break;
     const order = orderMap[String(boxId)] || {};
     const reqs = parseResidentRequirements(order);
     const isVideo = Number(order?.["3"] ?? 0) !== 0;
@@ -2257,7 +2274,7 @@ registerModule("residentOrders", "居民订单", async ({ session, log, signal, 
       if (shareRecvCnt(session, 5) >= 5) { log(`[居民订单] 视频单 ${boxId} 今日 share5 已满 5/5，跳过`); continue; }
       const v = await step(session, log, "usr.share", { shareId: 5, ext: { opType: 1, id: boxId } },
         `[居民订单] 视频交单 ${boxId}（share5 ${shareRecvCnt(session, 5) + 1}/5）`);
-      if (v && Object.keys(v).length) { done++; frequentStreak = 0; }
+      if (v && Object.keys(v).length) { bumpDone(); frequentStreak = 0; }
       await sleep(Math.max(stepDelay(opts), 1500));
       continue;
     }
@@ -2265,7 +2282,8 @@ registerModule("residentOrders", "居民订单", async ({ session, log, signal, 
     const v = await step(session, log, "orderFlower.finishOrder", { boxId },
       `[居民订单] 交单 ${boxId}${firstReq ? `（${flowers.name(firstReq.itemId)}×${firstReq.need}）` : ""}`);
     if (v && Object.keys(v).length) {
-      done++; frequentStreak = 0;
+      bumpDone();
+      frequentStreak = 0;
       demand.recordList(account?.id, reqs.map((r) => [r.itemId, r.need]));
     }
     else if (/操作频繁/.test(session.__lastStepError || "")) {
@@ -2281,10 +2299,9 @@ registerModule("residentOrders", "居民订单", async ({ session, log, signal, 
   }
   // 领订单奖励：已领过的 target 每轮重发只会回「已领取」（24h 178 次），
   // 本轮有新交单才可能有新奖励；无交单时每小时最多探一次。
-  const rs = require("./runstate");
   const rwdKey = `residentRwd:${account?.id || ""}`;
   if (!done && rs.throttled(rwdKey, 60 * 60 * 1000)) {
-    log(`[居民订单] 本轮 ${done}/${boxIds.length} 单（跳过 ${skipped}，上限 ${limit}）`);
+    log(`[居民订单] 本轮 ${done}/${boxIds.length} 单（跳过 ${skipped}，今日 ${doneToday}/${limit}）`);
     return;
   }
   rs.mark(rwdKey);
@@ -2301,7 +2318,7 @@ registerModule("residentOrders", "居民订单", async ({ session, log, signal, 
     }
     await sleep(stepDelay(opts));
   }
-  log(`[居民订单] 本轮 ${done}/${boxIds.length} 单（跳过 ${skipped}，上限 ${limit}）`);
+  log(`[居民订单] 本轮 ${done}/${boxIds.length} 单（跳过 ${skipped}，今日 ${doneToday}/${limit}）`);
 });
 
 // 侧栏订单（块 105.0.6 = orderSatin 绸缎 / 105.0.7 = orderDecorate 建材）：
@@ -3176,7 +3193,7 @@ registerModule("waterDropsFull", "水滴", async ({ session, log, signal, opts, 
     const fallback = String(conf.water_bucket_fallback_time || "");
     const now = new Date();
     const hm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-    const fallbackDue = /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(fallback) && hm >= fallback;
+    const fallbackDue = conf.water_bucket_fallback !== false && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(fallback) && hm >= fallback;
     const thresholdReached = () => threshold > 0 && gs.bagCount(session, 7) >= threshold;
     if (mode === "threshold" && thresholdReached() && !fallbackDue) {
       log(`[水滴] 现有水滴 ${gs.bagCount(session, 7)} 已达阈值 ${threshold}，不领水桶`);

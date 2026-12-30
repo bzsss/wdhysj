@@ -75,7 +75,7 @@ async function main() {
     const legacy = await fetch(`${BASE}/legacy/`);
     check("1.x 控制台保留", legacy.ok);
     const schema = await (await fetch(`${BASE}/config-schema.json`)).json();
-    check("config-schema 71 卡", schema.cards.length === 71, `got ${schema.cards.length}`);
+    check("config-schema 75 卡", schema.cards.length === 75, `got ${schema.cards.length}`);
     const noRoute = await fetch(`${BASE}/api/v2/nope`);
     check("未知 API 404 信封", noRoute.status === 404 && (await noRoute.json()).error.code === "NOT_FOUND");
 

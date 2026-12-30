@@ -363,6 +363,23 @@ async function run() {
   }), cfg: { resident_orders: {} } });
   assert(calls.some((c) => c.op === "usr.share" && c.body.shareId === 5 && c.body.ext.id === 1), "视频居民单应走 share5{id:boxId}");
   assert(calls.some((c) => c.op === "orderFlower.finishOrder" && c.body.boxId === 2), "普通居民单应 finishOrder");
+  // 居民订单每日上限跨轮次累计（修复每日上限只按单轮计数导致一天做 300+ 的问题）
+  calls.length = 0;
+  const residentCapSession = mk({
+    105: { 0: { 1: {
+      1: { 0: 1, 2: [[23001, 1]], 3: 0 },
+      2: { 0: 2, 2: [[23001, 1]], 3: 0 },
+      3: { 0: 3, 2: [[23001, 1]], 3: 0 },
+    } } },
+    31: { 0: {} },
+    7: { 0: { 32: { 23001: 10 } } },
+  });
+  await engine.getModule("residentOrders").run({ ...ctx, account: { id: 987020 }, session: residentCapSession, cfg: { resident_orders: { daily_finish_limit: 2 } } });
+  assert.equal(calls.filter((c) => c.op === "orderFlower.finishOrder").length, 2, "居民订单单轮按每日上限 2 单");
+  calls.length = 0;
+  await engine.getModule("residentOrders").run({ ...ctx, account: { id: 987020 }, session: residentCapSession, cfg: { resident_orders: { daily_finish_limit: 2 } } });
+  assert.equal(calls.filter((c) => c.op === "orderFlower.finishOrder").length, 0, "居民订单每日上限跨轮次生效，第二轮不再交单");
+
   // 花市批量上架 putFlowerBatch
   calls.length = 0;
   await engine.getModule("flowerMarketFull").run({ ...ctx, account: { id: 99 }, session: mk({

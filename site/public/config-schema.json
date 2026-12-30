@@ -30,6 +30,12 @@
    "moduleKey": null,
    "fields": [
     {
+     "path": "monitor_reputation",
+     "label": "开启礼仪分监控",
+     "tooltip": "开启后自动查询礼仪分；低于阈值时记录并尝试申诉，关闭后该模块直接跳过",
+     "options": []
+    },
+    {
      "path": "reputation_threshold",
      "label": "礼仪分阈值",
      "tooltip": "礼仪分低于此值时触发告警",
@@ -46,9 +52,21 @@
    "moduleKey": null,
    "fields": [
     {
+     "path": "reconnect.enabled",
+     "label": "启用自动重连",
+     "tooltip": "自动重连总开关；关闭后掉线不再自动重连",
+     "options": []
+    },
+    {
      "path": "reconnect.delay_minutes",
      "label": "默认等待时间（分钟）",
      "tooltip": "未单独设置分类时的兜底等待时间；重连等待期间正常计费",
+     "options": []
+    },
+    {
+     "path": "reconnect.initial_delay_minutes",
+     "label": "首次重连等待（分钟）",
+     "tooltip": "掉线/会话失效后首次重连前等待分钟数，0=立即重连（默认）；可设 3 分钟避开高峰",
      "options": []
     },
     {
@@ -179,6 +197,12 @@
    "moduleKey": "daily_task",
    "fields": [
     {
+     "path": "daily_task.auto_execute",
+     "label": "自动领取每日任务奖励",
+     "tooltip": "开启后自动领取每日任务奖励；关闭只统计不领取",
+     "options": []
+    },
+    {
      "path": "daily_task.task_priority",
      "label": "任务执行顺序",
      "tooltip": "所有执行器默认关闭；手动开启需要主动完成的任务，拖拽可调整执行顺序（上方优先）",
@@ -216,6 +240,12 @@
    "category": "basic",
    "moduleKey": "main_task",
    "fields": [
+    {
+     "path": "main_task.auto_execute",
+     "label": "自动领取主线奖励",
+     "tooltip": "开启后自动领取主线任务奖励；关闭只统计不领取",
+     "options": []
+    },
     {
      "path": "main_task.task_priority",
      "label": "任务执行器",
@@ -292,7 +322,14 @@
    "desc": "自动制作所有未首次制作过的花艺并领取首次分享奖励。",
    "category": "basic",
    "moduleKey": "first_craft_share",
-   "fields": []
+   "fields": [
+    {
+     "path": "first_craft_share",
+     "label": "目标花艺",
+     "tooltip": "目标花艺ID列表（逗号分隔，留空表示全部）；当前版本用于日志展示，实际领取覆盖全部已制作花艺",
+     "options": []
+    }
+   ]
   },
   {
    "id": "mod-anti-fraud",
@@ -346,7 +383,20 @@
    "desc": "自动兑换兑换码(每天自动更新)。",
    "category": "basic",
    "moduleKey": "redeem_code",
-   "fields": []
+   "fields": [
+    {
+     "path": "redeem_code.max_fail",
+     "label": "单码最大失败次数",
+     "tooltip": "同一兑换码失败达到此次数后不再重试（默认 3）",
+     "options": []
+    },
+    {
+     "path": "redeem_code.max_per_round",
+     "label": "单轮最多试码数",
+     "tooltip": "每轮最多尝试的新兑换码数量，避免短时间大量请求触发风控（默认 15）",
+     "options": []
+    }
+   ]
   },
   {
    "id": "mod-random-event",
@@ -379,6 +429,12 @@
      "path": "water_drops.water_bucket_fallback_time",
      "label": "兜底领取时间",
      "tooltip": "到达设定时间后自动快速领完当天剩余水桶；清空时间表示关闭兜底领取",
+     "options": []
+    },
+    {
+     "path": "water_drops.water_bucket_fallback",
+     "label": "兜底领取开关",
+     "tooltip": "开启后到达兜底领取时间仍会领取水桶；关闭则忽略兜底时间",
      "options": []
     }
    ]
@@ -428,6 +484,12 @@
      "options": []
     },
     {
+     "path": "pearl.enable_video_pearl",
+     "label": "视频免费珍珠",
+     "tooltip": "每日看视频领取免费珍珠（shareId 10，每日 2 次）；需同时开启免费珍珠",
+     "options": []
+    },
+    {
      "path": "pearl.enable_hire",
      "label": "雇佣劳工",
      "tooltip": "使用雇佣书自动雇佣劳工",
@@ -453,9 +515,21 @@
      ]
     },
     {
+     "path": "pearl.hire_uids",
+     "label": "指定雇佣好友UID",
+     "tooltip": "雇佣来源为好友时只考虑这些好友UID（数字，逗号分隔）；留空不限制",
+     "options": []
+    },
+    {
      "path": "pearl.hire_level_min",
      "label": "雇佣等级范围",
      "tooltip": "只雇佣此等级范围内的劳工，0表示不限制",
+     "options": []
+    },
+    {
+     "path": "pearl.hire_level_max",
+     "label": "雇佣等级上限",
+     "tooltip": "只雇佣等级不超过此值的劳工，0 表示不限制",
      "options": []
     },
     {
@@ -468,6 +542,12 @@
      "path": "pearl.hire_reserve_count",
      "label": "保留雇佣书",
      "tooltip": "雇佣劳工时保留至少N张雇佣书不消耗，0表示不保留",
+     "options": []
+    },
+    {
+     "path": "pearl.hire_max_place",
+     "label": "最多雇佣工位数",
+     "tooltip": "珍珠最多检查/雇佣的工位数，默认 3（第4个起需 VIP）",
      "options": []
     },
     {
@@ -616,6 +696,24 @@
      "label": "自动撸猫",
      "tooltip": "自动撸猫获取奖励",
      "options": []
+    },
+    {
+     "path": "zoo.elim_enabled",
+     "label": "喵屋消消乐协议调试",
+     "tooltip": "默认关闭：真实消消乐消除未实现，仅显式开启才走旧 enter+结算调试路径",
+     "options": []
+    },
+    {
+     "path": "zoo.elim_type",
+     "label": "喵屋消消乐类型",
+     "tooltip": "调试路径使用的消消乐 type，默认 3",
+     "options": []
+    },
+    {
+     "path": "zoo.elim_max_play",
+     "label": "喵屋消消乐最大步数",
+     "tooltip": "调试路径单轮最多 play 次数，默认 80",
+     "options": []
     }
    ]
   },
@@ -728,7 +826,7 @@
     {
      "path": "land_plant.plant_mode",
      "label": "种植模式",
-     "tooltip": "选择种植策略",
+     "tooltip": "选择种植策略；按消耗补种=按订单/花艺/花市实际消耗补种（demand）",
      "options": [
       {
        "label": "指定品质",
@@ -749,8 +847,24 @@
       {
        "label": "置顶花朵补库存",
        "value": "top_restock"
+      },
+      {
+       "label": "按消耗补种",
+       "value": "demand"
       }
      ]
+    },
+    {
+     "path": "land_plant.demand_cover_days",
+     "label": "消耗补种覆盖天数",
+     "tooltip": "按消耗补种（demand 模式）目标库存覆盖天数，默认 7",
+     "options": []
+    },
+    {
+     "path": "land_plant.demand_min_rate",
+     "label": "消耗补种最低日耗",
+     "tooltip": "按消耗补种模式下，单种花日消耗 ≥ 此值才优先补种，默认 1",
+     "options": []
     },
     {
      "path": "land_plant.grouped_plant_enabled",
@@ -838,6 +952,12 @@
      "path": "land_plant.flower_level_min",
      "label": "花朵等级范围",
      "tooltip": "按花朵培育等级过滤，只种植此等级范围内的花朵，0表示不限制",
+     "options": []
+    },
+    {
+     "path": "land_plant.flower_level_max",
+     "label": "花朵等级上限",
+     "tooltip": "只种植培育等级不超过此值的花朵，0 表示不限制",
      "options": []
     },
     {
@@ -1102,6 +1222,30 @@
      "label": "晚上用完剩余次数",
      "tooltip": "23:00后忽略所有偷花筛选条件（品质、指定花朵、排除花朵等），直接偷任何普通花耗光免费次数，但不自动购买次数。注意：避开花灵土地此条件仍然生效",
      "options": []
+    },
+    {
+     "path": "friend_steal.friend_uids",
+     "label": "指定好友UID",
+     "tooltip": "只偷这些好友UID（数字ID，逗号分隔）；与指定好友名称同时配置时取并集；留空不限制",
+     "options": []
+    },
+    {
+     "path": "friend_steal.forbidden_end",
+     "label": "禁止偷花结束时间",
+     "tooltip": "禁止偷花时段结束时间（HH:MM，支持跨零点）；与开始时间配合，留空不限制",
+     "options": []
+    },
+    {
+     "path": "friend_steal.max_steal_per_cycle",
+     "label": "每轮最多偷取次数",
+     "tooltip": "单轮最多成功偷取次数（默认 50）",
+     "options": []
+    },
+    {
+     "path": "friend_steal.max_friends_per_cycle",
+     "label": "每轮最多访问好友数",
+     "tooltip": "单轮最多遍历好友数量（默认 20）",
+     "options": []
     }
    ]
   },
@@ -1125,6 +1269,12 @@
      "options": []
     },
     {
+     "path": "flower_elves.specified_elves",
+     "label": "指定花灵",
+     "tooltip": "只允许派遣列表中的花灵ID（数字，逗号分隔）；留空表示不限制",
+     "options": []
+    },
+    {
      "path": "flower_elves.elves_main_count",
      "label": "主花数量",
      "tooltip": "主花（精灵花）种植数量，1~8块地",
@@ -1140,6 +1290,12 @@
      "path": "flower_elves.plant_time_start",
      "label": "种植时间段",
      "tooltip": "只在指定时间段内执行花灵种植，时间段外跳过种植模块",
+     "options": []
+    },
+    {
+     "path": "flower_elves.plant_time_end",
+     "label": "种植结束时间",
+     "tooltip": "花灵种植时间段结束（HH:MM，支持跨零点）；留空不限制",
      "options": []
     },
     {
@@ -1200,6 +1356,18 @@
      "path": "flower_elves.dispatch_elves_count",
      "label": "每次派遣数量",
      "tooltip": "每个派遣槽位一次派遣的花灵数量，1~12（受游戏上限限制）",
+     "options": []
+    },
+    {
+     "path": "flower_elves.dispatch_item_id",
+     "label": "花灵币道具ID",
+     "tooltip": "派遣花灵消耗的道具ID（花灵币）；0 表示未配置，自动派遣会跳过",
+     "options": []
+    },
+    {
+     "path": "flower_elves.dispatch_elves_id",
+     "label": "派遣花灵ID（旧）",
+     "tooltip": "未选择花灵时使用的默认花灵ID（旧配置，优先使用选择花灵）",
      "options": []
     },
     {
@@ -1505,6 +1673,18 @@
      "label": "持续扫货（分钟）",
      "tooltip": "开启后持续扫货指定时间，每0.5秒扫描一次，时间到了退出给其他模块执行。0表示扫一次就退出",
      "options": []
+    },
+    {
+     "path": "flower_market.buy_put_count",
+     "label": "扫货购买数量上限",
+     "tooltip": "好友花市扫货时最多购买的花卉数量，0 表示不限制",
+     "options": []
+    },
+    {
+     "path": "flower_market.buy_put_max_count",
+     "label": "扫货最多访问好友数",
+     "tooltip": "好友花市扫货时最多访问的好友数量，0 按默认 10 处理",
+     "options": []
     }
    ]
   },
@@ -1552,6 +1732,12 @@
      "path": "resident_orders.execute_time_start",
      "label": "执行时间段",
      "tooltip": "只在指定时间段内执行居民订单，时间段外跳过。留空表示全天执行",
+     "options": []
+    },
+    {
+     "path": "resident_orders.execute_time_end",
+     "label": "执行时间段结束",
+     "tooltip": "居民订单执行结束时间（HH:MM，支持跨零点）；与开始时间配合，留空不限制",
      "options": []
     }
    ]
@@ -1658,6 +1844,12 @@
    "moduleKey": "court_order",
    "fields": [
     {
+     "path": "court_order.auto_complete",
+     "label": "自动完成订单",
+     "tooltip": "开启后自动提交可完成的宫廷特供订单；关闭后跳过该模块",
+     "options": []
+    },
+    {
      "path": "court_order.quality_filter",
      "label": "以下品质的花朵不提交",
      "tooltip": "排除指定品质的宫廷订单，留空则提交所有品质",
@@ -1760,6 +1952,12 @@
      "path": "team_order_config.execute_time_start",
      "label": "执行时间段",
      "tooltip": "只在指定时间段内执行组团订单，时间段外跳过。留空表示全天执行",
+     "options": []
+    },
+    {
+     "path": "team_order_config.execute_time_end",
+     "label": "执行时间段结束",
+     "tooltip": "组团订单执行结束时间（HH:MM，支持跨零点）；留空不限制",
      "options": []
     }
    ]
@@ -1879,6 +2077,24 @@
      "options": []
     },
     {
+     "path": "guild.land_plant_flower_id",
+     "label": "公会土地种植花朵ID",
+     "tooltip": "公会土地空地种植的花朵编号；0 表示不自动种植",
+     "options": []
+    },
+    {
+     "path": "guild.race_land_harvest_include_ids",
+     "label": "竞赛收获-指定花朵",
+     "tooltip": "竞赛收获模式=仅指定花朵时生效：只收获这些花种的地块",
+     "options": []
+    },
+    {
+     "path": "guild.race_land_harvest_exclude_ids",
+     "label": "竞赛收获-排除花朵",
+     "tooltip": "竞赛收获模式=排除指定花朵时生效：不收获这些花种的地块",
+     "options": []
+    },
+    {
      "path": "guild.plant_blacklist",
      "label": "种植黑名单",
      "tooltip": "不种植这些花朵，所有种植模式下生效",
@@ -1888,6 +2104,12 @@
      "path": "guild.flower_level_min",
      "label": "花朵等级范围",
      "tooltip": "按花朵培育等级过滤，只种植此等级范围内的花朵，0表示不限制",
+     "options": []
+    },
+    {
+     "path": "guild.flower_level_max",
+     "label": "花朵等级上限",
+     "tooltip": "按花朵培育等级过滤的上限，0 表示不限制",
      "options": []
     }
    ]
@@ -2010,9 +2232,63 @@
      "options": []
     },
     {
+     "path": "guild.race_min_score_config.normal.min",
+     "label": "普通花任务最低分",
+     "tooltip": "按任务对应花类/来源的竞赛分数筛选接取范围（0 表示不限）；当前版本仅保存与展示，未参与自动筛选",
+     "options": []
+    },
+    {
+     "path": "guild.race_min_score_config.normal.max",
+     "label": "普通花任务最高分",
+     "tooltip": "按任务对应花类/来源的竞赛分数筛选接取范围（0 表示不限）；当前版本仅保存与展示，未参与自动筛选",
+     "options": []
+    },
+    {
+     "path": "guild.race_min_score_config.origin_gold.min",
+     "label": "原生金花任务最低分",
+     "tooltip": "按任务对应花类/来源的竞赛分数筛选接取范围（0 表示不限）；当前版本仅保存与展示，未参与自动筛选",
+     "options": []
+    },
+    {
+     "path": "guild.race_min_score_config.origin_gold.max",
+     "label": "原生金花任务最高分",
+     "tooltip": "按任务对应花类/来源的竞赛分数筛选接取范围（0 表示不限）；当前版本仅保存与展示，未参与自动筛选",
+     "options": []
+    },
+    {
+     "path": "guild.race_min_score_config.self_upgraded.min",
+     "label": "自己升级花任务最低分",
+     "tooltip": "按任务对应花类/来源的竞赛分数筛选接取范围（0 表示不限）；当前版本仅保存与展示，未参与自动筛选",
+     "options": []
+    },
+    {
+     "path": "guild.race_min_score_config.self_upgraded.max",
+     "label": "自己升级花任务最高分",
+     "tooltip": "按任务对应花类/来源的竞赛分数筛选接取范围（0 表示不限）；当前版本仅保存与展示，未参与自动筛选",
+     "options": []
+    },
+    {
+     "path": "guild.race_min_score_config.other_upgraded.min",
+     "label": "他人升级花任务最低分",
+     "tooltip": "按任务对应花类/来源的竞赛分数筛选接取范围（0 表示不限）；当前版本仅保存与展示，未参与自动筛选",
+     "options": []
+    },
+    {
+     "path": "guild.race_min_score_config.other_upgraded.max",
+     "label": "他人升级花任务最高分",
+     "tooltip": "按任务对应花类/来源的竞赛分数筛选接取范围（0 表示不限）；当前版本仅保存与展示，未参与自动筛选",
+     "options": []
+    },
+    {
      "path": "guild.race_min_score_config.e.min",
-     "label": "接取分数限制",
-     "tooltip": "各类型任务接取的分数范围，0~0=不接取",
+     "label": "花灵/特殊花任务最低分",
+     "tooltip": "按任务对应花类/来源的竞赛分数筛选接取范围（0 表示不限）；当前版本仅保存与展示，未参与自动筛选",
+     "options": []
+    },
+    {
+     "path": "guild.race_min_score_config.e.max",
+     "label": "花灵/特殊花任务最高分",
+     "tooltip": "按任务对应花类/来源的竞赛分数筛选接取范围（0 表示不限）；当前版本仅保存与展示，未参与自动筛选",
      "options": []
     },
     {
@@ -2118,6 +2394,12 @@
      "options": []
     },
     {
+     "path": "guild.race_upgrade_paid",
+     "label": "允许付费升级任务",
+     "tooltip": "仅当同时开启“自动升级任务”且本项为 true 时才发送花元宝升级任务（默认 false，防止误扣元宝）",
+     "options": []
+    },
+    {
      "path": "guild.race_upgrade_give_up",
      "label": "升级后放弃任务",
      "tooltip": "",
@@ -2161,6 +2443,12 @@
      "options": []
     },
     {
+     "path": "guild.race_delete_score_max",
+     "label": "删除分数范围上限",
+     "tooltip": "与删除分数范围下限组成区间；任务分数在 [下限, 上限] 范围内会被删除，0 表示不限制上限",
+     "options": []
+    },
+    {
      "path": "guild.race_keep_origin_gold",
      "label": "保留原金任务",
      "tooltip": "分数范围内的原金任务不删除",
@@ -2200,6 +2488,18 @@
      "path": "guild.race_auto_buy_task",
      "label": "自动购买次数",
      "tooltip": "余额次数为0时自动购买，每次消耗45元宝",
+     "options": []
+    },
+    {
+     "path": "guild.race_use_speed_card",
+     "label": "竞赛使用加速卡",
+     "tooltip": "预留配置：当前版本尚未接入加速卡逻辑",
+     "options": []
+    },
+    {
+     "path": "guild.race_speed_card_clear_non_task",
+     "label": "清除非任务加速卡",
+     "tooltip": "预留配置：当前版本尚未接入该逻辑",
      "options": []
     },
     {
@@ -2253,6 +2553,12 @@
        "value": "specific"
       }
      ]
+    },
+    {
+     "path": "guild.share_dst_uid",
+     "label": "分享目标UID",
+     "tooltip": "公会分享指定的目标成员UID；0 表示不指定（按服务端默认）",
+     "options": []
     },
     {
      "path": "guild.share_quality_filter",
@@ -2379,7 +2685,20 @@
    "desc": "自动领取公会红包。",
    "category": "guild",
    "moduleKey": "guild_redpack",
-   "fields": []
+   "fields": [
+    {
+     "path": "guild.redpack_auto",
+     "label": "自动领取红包",
+     "tooltip": "自动领取公会红包；关闭后跳过",
+     "options": []
+    },
+    {
+     "path": "guild.redpack_batch_id",
+     "label": "红包批次ID",
+     "tooltip": "公会红包活动 batchId，默认 1",
+     "options": []
+    }
+   ]
   },
   {
    "id": "mod-guild-forest",
@@ -2387,7 +2706,14 @@
    "desc": "自动收取公会能量森林能量。",
    "category": "guild",
    "moduleKey": "guild_forest",
-   "fields": []
+   "fields": [
+    {
+     "path": "guild.energy_forest",
+     "label": "自动收集能量",
+     "tooltip": "开启后调用一键自动收集能量（isAutoCollect=true）；关闭只逐类收集",
+     "options": []
+    }
+   ]
   },
   {
    "id": "mod-act-yule",
@@ -2752,7 +3078,14 @@
    "desc": "自动参与奇妙泡泡活动。",
    "category": "activity",
    "moduleKey": "act_qimiao",
-   "fields": []
+   "fields": [
+    {
+     "path": "activity.qimiao",
+     "label": "优先活动关键字",
+     "tooltip": "活动通用领取时按关键字/类型ID优先处理对应活动（逗号分隔）；所有活动卡片的该列表按固定顺序合并为总优先级，留空不排序",
+     "options": []
+    }
+   ]
   },
   {
    "id": "mod-act-huaxiang",
@@ -2760,7 +3093,14 @@
    "desc": "自动参与花香满园活动。",
    "category": "activity",
    "moduleKey": "act_huaxiang",
-   "fields": []
+   "fields": [
+    {
+     "path": "activity.huaxiang",
+     "label": "优先活动关键字",
+     "tooltip": "活动通用领取时按关键字/类型ID优先处理对应活动（逗号分隔）；所有活动卡片的该列表按固定顺序合并为总优先级，留空不排序",
+     "options": []
+    }
+   ]
   },
   {
    "id": "mod-act-xianghui",
@@ -2828,7 +3168,14 @@
    "desc": "自动参与红包雨活动。",
    "category": "activity",
    "moduleKey": "act_hongbaoyu",
-   "fields": []
+   "fields": [
+    {
+     "path": "activity.hongbaoyu",
+     "label": "优先活动关键字",
+     "tooltip": "活动通用领取时按关键字/类型ID优先处理对应活动（逗号分隔）；所有活动卡片的该列表按固定顺序合并为总优先级，留空不排序",
+     "options": []
+    }
+   ]
   },
   {
    "id": "mod-act-yingxin",
@@ -2836,7 +3183,14 @@
    "desc": "自动参与迎新接福活动。",
    "category": "activity",
    "moduleKey": "act_yingxin",
-   "fields": []
+   "fields": [
+    {
+     "path": "activity.yingxin",
+     "label": "优先活动关键字",
+     "tooltip": "活动通用领取时按关键字/类型ID优先处理对应活动（逗号分隔）；所有活动卡片的该列表按固定顺序合并为总优先级，留空不排序",
+     "options": []
+    }
+   ]
   },
   {
    "id": "mod-act-weizi",
@@ -2844,7 +3198,14 @@
    "desc": "自动参与为紫打call活动。",
    "category": "activity",
    "moduleKey": "act_weizi",
-   "fields": []
+   "fields": [
+    {
+     "path": "activity.weizi",
+     "label": "优先活动关键字",
+     "tooltip": "活动通用领取时按关键字/类型ID优先处理对应活动（逗号分隔）；所有活动卡片的该列表按固定顺序合并为总优先级，留空不排序",
+     "options": []
+    }
+   ]
   },
   {
    "id": "mod-act-yaoqianshu",
@@ -2852,7 +3213,14 @@
    "desc": "自动参与摇钱树活动。",
    "category": "activity",
    "moduleKey": "act_yaoqianshu",
-   "fields": []
+   "fields": [
+    {
+     "path": "activity.yaoqianshu",
+     "label": "优先活动关键字",
+     "tooltip": "活动通用领取时按关键字/类型ID优先处理对应活动（逗号分隔）；所有活动卡片的该列表按固定顺序合并为总优先级，留空不排序",
+     "options": []
+    }
+   ]
   },
   {
    "id": "mod-act-yuexiao",
@@ -2860,7 +3228,14 @@
    "desc": "自动参与元宵灯谜活动。",
    "category": "activity",
    "moduleKey": "act_yuexiao",
-   "fields": []
+   "fields": [
+    {
+     "path": "activity.yuexiao",
+     "label": "优先活动关键字",
+     "tooltip": "活动通用领取时按关键字/类型ID优先处理对应活动（逗号分隔）；所有活动卡片的该列表按固定顺序合并为总优先级，留空不排序",
+     "options": []
+    }
+   ]
   },
   {
    "id": "mod-act-tianyuanqiqi",
@@ -2879,6 +3254,12 @@
      "path": "activity.tianyuanqiqi.auto_reward",
      "label": "自动领奖",
      "tooltip": "自动处理订单奖励、订单进度奖励和棋盘道具箱，不含累计体力宝箱",
+     "options": []
+    },
+    {
+     "path": "activity.tianyuanqiqi.task_driven",
+     "label": "任务驱动",
+     "tooltip": "任务驱动的合成策略（预留配置：当前版本仅记录日志，未接入逻辑）",
      "options": []
     },
     {
@@ -2959,7 +3340,14 @@
    "desc": "自动参与助力家业活动。",
    "category": "activity",
    "moduleKey": "act_jycall",
-   "fields": []
+   "fields": [
+    {
+     "path": "activity.jycall",
+     "label": "优先活动关键字",
+     "tooltip": "活动通用领取时按关键字/类型ID优先处理对应活动（逗号分隔）；所有活动卡片的该列表按固定顺序合并为总优先级，留空不排序",
+     "options": []
+    }
+   ]
   },
   {
    "id": "mod-act-celebrity",
@@ -2967,7 +3355,14 @@
    "desc": "自动为荣誉殿登顶玩家点赞，获得当期活动体力奖励。",
    "category": "activity",
    "moduleKey": "act_celebrity",
-   "fields": []
+   "fields": [
+    {
+     "path": "activity.celebrity",
+     "label": "优先活动关键字",
+     "tooltip": "活动通用领取时按关键字/类型ID优先处理对应活动（逗号分隔）；所有活动卡片的该列表按固定顺序合并为总优先级，留空不排序",
+     "options": []
+    }
+   ]
   },
   {
    "id": "mod-act-space",
@@ -2975,7 +3370,14 @@
    "desc": "自动参与花游太空知识问答，查题库答对题目领航天币，并领取累计进度奖励。",
    "category": "activity",
    "moduleKey": "act_space",
-   "fields": []
+   "fields": [
+    {
+     "path": "activity.space",
+     "label": "优先活动关键字",
+     "tooltip": "活动通用领取时按关键字/类型ID优先处理对应活动（逗号分隔）；所有活动卡片的该列表按固定顺序合并为总优先级，留空不排序",
+     "options": []
+    }
+   ]
   },
   {
    "id": "mod-alipay-gift",
@@ -3003,6 +3405,38 @@
      "options": []
     }
    ]
+  },
+  {
+   "id": "mod-album",
+   "title": "图鉴",
+   "desc": "自动领取图鉴奖励与花艺图鉴经验。",
+   "category": "basic",
+   "moduleKey": "album",
+   "fields": []
+  },
+  {
+   "id": "mod-shop-cultivate",
+   "title": "培育商店",
+   "desc": "进入培育商店查看/领取（不含购买）。",
+   "category": "basic",
+   "moduleKey": "shop_cultivate",
+   "fields": []
+  },
+  {
+   "id": "mod-auto-makeup-sign",
+   "title": "自动补签",
+   "desc": "自动完成活动签到/回归签到并领奖。",
+   "category": "basic",
+   "moduleKey": "auto_makeup_sign",
+   "fields": []
+  },
+  {
+   "id": "mod-bestie",
+   "title": "挚友",
+   "desc": "自动同意免费挚友申请（付费解锁槽位不会自动执行）。",
+   "category": "basic",
+   "moduleKey": "bestie",
+   "fields": []
   }
  ]
 }

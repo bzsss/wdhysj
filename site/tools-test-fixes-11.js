@@ -255,6 +255,28 @@ const baseCtx = (session, cfg, logs) => ({
     assert.equal(ops.filter((o) => o.op === "shopCultivate.refresh").length, 0, "上限为 0 时不得用元宝刷新");
   });
 
+  await check("所有默认配置项都在配置页 schema 中可见（无隐藏项）", async () => {
+    const schema = require("./public/config-schema.json");
+    const def = accountconfig.defaultConfig();
+    const flat = (o, p = "", out = []) => {
+      if (o && typeof o === "object" && !Array.isArray(o)) {
+        for (const [k, v] of Object.entries(o)) {
+          if (p === "" && k === "script_modules") continue;
+          flat(v, p ? p + "." + k : k, out);
+        }
+      } else out.push(p);
+      return out;
+    };
+    const schemaPaths = new Set();
+    for (const c of schema.cards) for (const f of c.fields || []) schemaPaths.add(f.path);
+    const missing = flat(def).filter((p) => !schemaPaths.has(p)
+      && !p.includes(".item_rules.")
+      && !p.startsWith("guild.race_priority.")
+      && !p.endsWith(".task_priority")
+      && !p.endsWith("._engine"));
+    assert.deepEqual(missing, [], "存在未显示在配置页的默认配置项: " + missing.join(", "));
+  });
+
   await check("Server酱 SendKey 解析与推送（Turbo / v3）", async () => {
     assert.equal(serverchan.parseSendKey("SCTabc").version, 2);
     assert.equal(serverchan.parseSendKey("SCTabc").key, "SCTabc");
