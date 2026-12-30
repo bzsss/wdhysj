@@ -2664,6 +2664,12 @@
    "moduleKey": "act_huajian",
    "fields": [
     {
+     "path": "activity.huajian.auto_do_task",
+     "label": "自动领取任务奖励",
+     "tooltip": "任务完成后自动领取任务奖励（含 recvTaskRwd / directRecvTaskRwd）；默认开启。",
+     "options": []
+    },
+    {
      "path": "activity.huajian.auto_unlock_slot",
      "label": "自动解锁槽位",
      "tooltip": "自动解锁花笺集芳的付费任务槽位",
